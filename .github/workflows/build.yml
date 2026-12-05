@@ -12,6 +12,11 @@ on:
 permissions:
   contents: write
 
+# Сборки идут по очереди, чтобы две не создавали один и тот же релиз
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -38,9 +43,16 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # Кэш Rust между сборками: ~/.cargo (реестр, git) и src-tauri/target.
+      # Ключ общий для всех веток и запусков, он меняется только при правке Cargo.lock
+      # или версии компилятора. Сохраняется даже после неудачной сборки.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
+          shared-key: vladoneteam-windows
+          cache-on-failure: true
+          cache-all-crates: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Установить зависимости
         run: npm ci
