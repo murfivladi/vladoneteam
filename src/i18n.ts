@@ -78,6 +78,19 @@ const dict = {
   },
   stopped: { ru: "остановлено", en: "stopped", it: "interrotto" },
   errorWord: { ru: "Ошибка", en: "Error", it: "Errore" },
+  updates: { ru: "Обновления", en: "Updates", it: "Aggiornamenti" },
+  version: { ru: "Версия", en: "Version", it: "Versione" },
+  checkUpdates: { ru: "Проверить обновления", en: "Check for updates", it: "Cerca aggiornamenti" },
+  upToDate: { ru: "Установлена последняя версия", en: "You have the latest version", it: "Hai l'ultima versione" },
+  updAvailable: { ru: "Доступна версия {v}", en: "Version {v} is available", it: "È disponibile la versione {v}" },
+  updInstall: { ru: "Обновить и перезапустить", en: "Update and restart", it: "Aggiorna e riavvia" },
+  updLater: { ru: "Позже", en: "Later", it: "Più tardi" },
+  updDownloading: { ru: "Загружаю обновление {v}… {p}", en: "Downloading update {v}… {p}", it: "Scarico l'aggiornamento {v}… {p}" },
+  updAuto: {
+    ru: "Приложение само проверяет релизы на GitHub при запуске и каждые 6 часов.",
+    en: "The app checks GitHub releases at startup and every 6 hours.",
+    it: "L'app controlla le release su GitHub all'avvio e ogni 6 ore.",
+  },
 } as const;
 
 export type Key = keyof typeof dict;

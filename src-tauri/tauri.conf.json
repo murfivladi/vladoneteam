@@ -21,7 +21,12 @@
         "center": true,
         "decorations": false,
         "transparent": true,
-        "windowEffects": { "effects": ["mica"], "state": "active" }
+        "windowEffects": {
+          "effects": [
+            "mica"
+          ],
+          "state": "active"
+        }
       }
     ],
     "security": {
@@ -30,7 +35,10 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"],
+    "targets": [
+      "nsis",
+      "msi"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -40,8 +48,29 @@
     ],
     "shortDescription": "Команда ИИ-агентов",
     "windows": {
-      "nsis": { "languages": ["Russian", "English", "Italian"], "displayLanguageSelector": true },
-      "wix": { "language": ["ru-RU", "en-US", "it-IT"] }
+      "nsis": {
+        "languages": [
+          "Russian",
+          "English",
+          "Italian"
+        ],
+        "displayLanguageSelector": true
+      },
+      "wix": {
+        "language": "ru-RU"
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDExMTNGN0FBNUY3MzgyNkUKUldSdWduTmZxdmNURVVCYXVaN2laTHZvRVNmU2NiL1E2Vzg3eWFXOUNPQnBWRkVGY2lKNkpRbk4K",
+      "endpoints": [
+        "https://github.com/murfivladi/vladoneteam/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

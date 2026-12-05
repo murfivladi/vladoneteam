@@ -8,6 +8,10 @@ import { Home } from "./components/Home";
 import { ChatView } from "./components/ChatView";
 import { Settings } from "./components/Settings";
 import { Onboarding } from "./components/Onboarding";
+import { UpdateBanner } from "./components/UpdateBanner";
+import { checkForUpdate, type UpdateState } from "./updater";
+
+const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
 
 export interface Prefs {
   lang: Lang;
@@ -39,7 +43,23 @@ export default function App() {
   const [view, setView] = useState<View>({ kind: "home" });
   const [balance, setBalance] = useState<Balance | null>(null);
   const [spentToday, setSpentToday] = useState(0);
+  const [upd, setUpd] = useState<UpdateState>({ kind: "idle" });
+  const [updHidden, setUpdHidden] = useState(false);
   const t = useMemo(() => makeT(prefs.lang), [prefs.lang]);
+
+  const runUpdateCheck = useCallback(async () => {
+    setUpd((s) => (s.kind === "downloading" ? s : { kind: "checking" }));
+    const res = await checkForUpdate();
+    setUpd((s) => (s.kind === "downloading" ? s : res));
+    if (res.kind === "available") setUpdHidden(false);
+    return res;
+  }, []);
+
+  useEffect(() => {
+    const first = setTimeout(runUpdateCheck, 4000);
+    const timer = setInterval(runUpdateCheck, UPDATE_EVERY_MS);
+    return () => { clearTimeout(first); clearInterval(timer); };
+  }, [runUpdateCheck]);
 
   const refreshProviders = useCallback(async () => {
     const p = await api.providers();
@@ -112,6 +132,7 @@ export default function App() {
       <div className="glow a" aria-hidden="true" />
       <div className="glow b" aria-hidden="true" />
       <TitleBar t={t} />
+      {!updHidden && <UpdateBanner t={t} state={upd} onState={setUpd} onDismiss={() => setUpdHidden(true)} />}
       {!loaded ? null : needsOnboarding ? (
         <Onboarding
           t={t}
@@ -132,7 +153,10 @@ export default function App() {
               <ChatView key={view.id} t={t} chatId={view.id} autoSend={view.autoSend} providers={providers} onChanged={refreshData} />
             )}
             {view.kind === "settings" && (
-              <Settings t={t} prefs={prefs} providers={providers} onPrefs={updatePrefs} onProvidersChanged={refreshProviders} />
+              <Settings
+                t={t} prefs={prefs} providers={providers} onPrefs={updatePrefs} onProvidersChanged={refreshProviders}
+                update={upd} onCheckUpdate={() => { setUpdHidden(false); runUpdateCheck(); }}
+              />
             )}
           </main>
         </div>

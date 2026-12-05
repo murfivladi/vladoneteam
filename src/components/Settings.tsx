@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { appVersion, type UpdateState } from "../updater";
 import { api, errText, type Provider } from "../api";
 import type { Lang, T } from "../i18n";
 import type { Prefs } from "../App";
@@ -12,9 +13,13 @@ interface Props {
   providers: Provider[];
   onPrefs: (p: Partial<Prefs>) => void;
   onProvidersChanged: () => Promise<Provider[]>;
+  update: UpdateState;
+  onCheckUpdate: () => void;
 }
 
-export function Settings({ t, prefs, providers, onPrefs, onProvidersChanged }: Props) {
+export function Settings({ t, prefs, providers, onPrefs, onProvidersChanged, update, onCheckUpdate }: Props) {
+  const [version, setVersion] = useState("");
+  useEffect(() => { appVersion().then(setVersion).catch(() => {}); }, []);
   const [keyFor, setKeyFor] = useState<string | null>(null);
   const [key, setKey] = useState("");
   const [form, setForm] = useState({ name: "", baseUrl: "", key: "" });
@@ -55,6 +60,21 @@ export function Settings({ t, prefs, providers, onPrefs, onProvidersChanged }: P
     <div className="scroll">
       <div className="settings">
         <h1>{t("settings")}</h1>
+
+        <div className="card">
+          <h2>{t("updates")}</h2>
+          <div className="row">
+            <span>{t("version")}: <strong>{version || "—"}</strong></span>
+            <span className="spacer" />
+            <button className="btn" onClick={onCheckUpdate} disabled={update.kind === "checking" || update.kind === "downloading"}>
+              {update.kind === "checking" ? t("checking") : t("checkUpdates")}
+            </button>
+          </div>
+          {update.kind === "none" && <span className="small ok">{t("upToDate")}</span>}
+          {update.kind === "available" && <span className="small ok">{t("updAvailable", { v: update.version })}</span>}
+          {update.kind === "error" && <span className="small err">{update.message}</span>}
+          <span className="small">{t("updAuto")}</span>
+        </div>
 
         <div className="card">
           <h2>{t("providers")}</h2>

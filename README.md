@@ -19,6 +19,15 @@
 - `VladoneTeam_x.y.z_x64_ru-RU.msi` — установщик MSI;
 - `VladoneTeam_x.y.z_portable.exe` — запуск без установки.
 
+## Автообновление
+
+Приложение проверяет `latest.json` в последнем релизе при запуске и каждые 6 часов. Если вышла новая версия, появляется плашка «Обновить и перезапустить». Установщик обновления подписан ключом, а приложение проверяет подпись.
+
+Как выпустить новую версию:
+1. поднять `version` в `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` и `package.json`;
+2. `git tag vX.Y.Z && git push origin vX.Y.Z`;
+3. GitHub Actions соберёт и подпишет релиз (нужен секрет `TAURI_SIGNING_PRIVATE_KEY`).
+
 ## Разработка
 
 ```bash
