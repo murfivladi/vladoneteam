@@ -1,5 +1,6 @@
 /** Связка движка с приложением: реальные вызовы LLM, база данных, реестр активных задач. */
-import { api, uid } from "../api";
+import { uid } from "../api";
+import { agentLoop, cancelLoop, type Attachment } from "../tools";
 import { TeamRun, type EngineDeps, type ModelDefaults, type RunStatus } from "./engine";
 import { runStore } from "./store";
 import type { Team } from "./types";
@@ -15,21 +16,8 @@ export function onRunsChanged(fn: () => void) {
 
 function depsFor(chatId: string): EngineDeps {
   return {
-    llm: (c) =>
-      new Promise((resolve, reject) => {
-        let text = "";
-        let usage = { p: null as number | null, c: null as number | null, cost: null as number | null };
-        let err: string | null = null;
-        api
-          .stream(c.streamId, c.providerId, c.model, c.messages, (e) => {
-            if (e.type === "delta") { text += e.text; c.onDelta(e.text); }
-            else if (e.type === "usage") usage = { p: e.promptTokens, c: e.completionTokens, cost: e.costRub };
-            else if (e.type === "error") err = e.message;
-          })
-          .then(() => (err ? reject(new Error(err)) : resolve({ text, promptTokens: usage.p, completionTokens: usage.c, cost: usage.cost })))
-          .catch((e) => reject(new Error(err ?? String(e))));
-      }),
-    cancel: (id) => { api.cancel(id); },
+    llm: (c) => agentLoop({ streamId: c.streamId, providerId: c.providerId, model: c.model, messages: c.messages, onDelta: c.onDelta, useTools: c.tools !== false }),
+    cancel: (id) => { cancelLoop(id); },
     saveMsg: (m) => runStore.addMessage(m),
     saveSubtask: (s) => runStore.upsertSubtask(s),
     setStatus: async (s) => { await runStore.setStatus(chatId, s); notify(); },
@@ -38,11 +26,11 @@ function depsFor(chatId: string): EngineDeps {
   };
 }
 
-export async function startRun(task: string, team: Team, models: ModelDefaults) {
+export async function startRun(task: string, team: Team, models: ModelDefaults, attachments: Attachment[] = []) {
   const id = uid();
   const title = task.replace(/\s+/g, " ").slice(0, 70);
   await runStore.createRun(id, title, team, models.providerId);
-  const run = new TeamRun({ id, team, task, deps: depsFor(id), models });
+  const run = new TeamRun({ id, team, task, deps: depsFor(id), models, attachments });
   active.set(id, run);
   run.start();
   notify();
@@ -82,6 +70,6 @@ export function runningCount() {
 
 /** Одиночный скрытый вызов модели (например, для сборки команды ИИ). */
 export async function complete(providerId: string, model: string, messages: { role: "system" | "user"; content: string }[]) {
-  const r = await depsFor("").llm({ streamId: uid(), providerId, model, messages, onDelta: () => {} });
+  const r = await depsFor("").llm({ streamId: uid(), providerId, model, messages, onDelta: () => {}, tools: false });
   return r.text;
 }

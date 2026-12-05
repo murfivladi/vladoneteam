@@ -38,6 +38,8 @@ pub enum StreamEvent {
         completion_tokens: u64,
         cost_rub: Option<f64>,
     },
+    #[serde(rename_all = "camelCase")]
+    ToolCalls { calls: Vec<Value> },
     Done,
     Error { message: String },
 }
@@ -139,6 +141,7 @@ pub async fn chat_stream(
     provider_id: String,
     model: String,
     messages: Vec<Value>,
+    tools: Option<Value>,
     on_event: Channel<StreamEvent>,
 ) -> Result<(), String> {
     let cancel = Arc::new(AtomicBool::new(false));
@@ -148,7 +151,7 @@ pub async fn chat_stream(
         .unwrap()
         .insert(stream_id.clone(), cancel.clone());
 
-    let result = run_stream(&app, &state, &provider_id, &model, messages, &on_event, &cancel).await;
+    let result = run_stream(&app, &state, &provider_id, &model, messages, tools, &on_event, &cancel).await;
     state.streams.lock().unwrap().remove(&stream_id);
 
     match result {
@@ -169,12 +172,16 @@ async fn run_stream(
     provider_id: &str,
     model: &str,
     messages: Vec<Value>,
+    tools: Option<Value>,
     on_event: &Channel<StreamEvent>,
     cancel: &AtomicBool,
 ) -> Result<(), String> {
     let p = providers::find(app, provider_id)?;
     let key = key_for(&p)?;
     let mut body = json!({ "model": model, "messages": messages, "stream": true });
+    if let Some(t) = tools.filter(|t| t.as_array().map(|a| !a.is_empty()).unwrap_or(false)) {
+        body["tools"] = t;
+    }
     if !providers::is_polza(&p) {
         // polza присылает usage в последнем чанке сама, остальным нужно попросить
         body["stream_options"] = json!({ "include_usage": true });
@@ -197,6 +204,12 @@ async fn run_stream(
 
     let mut stream = resp.bytes_stream();
     let mut buf = String::new();
+    let mut calls: Vec<Value> = Vec::new();
+    let flush = |calls: &mut Vec<Value>| {
+        if !calls.is_empty() {
+            let _ = on_event.send(StreamEvent::ToolCalls { calls: std::mem::take(calls) });
+        }
+    };
     while let Some(chunk) = stream.next().await {
         if cancel.load(Ordering::SeqCst) {
             return Ok(());
@@ -210,6 +223,7 @@ async fn run_stream(
             let Some(data) = line.strip_prefix("data:") else { continue };
             let data = data.trim();
             if data == "[DONE]" {
+                flush(&mut calls);
                 return Ok(());
             }
             let Ok(v) = serde_json::from_str::<Value>(data) else { continue };
@@ -224,6 +238,24 @@ async fn run_stream(
             {
                 let _ = on_event.send(StreamEvent::Delta { text: text.to_string() });
             }
+            if let Some(tcs) = v.pointer("/choices/0/delta/tool_calls").and_then(|t| t.as_array()) {
+                for tc in tcs {
+                    let idx = tc.get("index").and_then(|i| i.as_u64()).unwrap_or(calls.len() as u64) as usize;
+                    while calls.len() <= idx {
+                        calls.push(json!({ "id": "", "type": "function", "function": { "name": "", "arguments": "" } }));
+                    }
+                    let c = &mut calls[idx];
+                    if let Some(id) = tc.get("id").and_then(|x| x.as_str()) { c["id"] = json!(id); }
+                    if let Some(n) = tc.pointer("/function/name").and_then(|x| x.as_str()) {
+                        let cur = c["function"]["name"].as_str().unwrap_or("").to_string();
+                        c["function"]["name"] = json!(cur + n);
+                    }
+                    if let Some(a) = tc.pointer("/function/arguments").and_then(|x| x.as_str()) {
+                        let cur = c["function"]["arguments"].as_str().unwrap_or("").to_string();
+                        c["function"]["arguments"] = json!(cur + a);
+                    }
+                }
+            }
             if let Some(u) = v.get("usage").filter(|u| u.is_object()) {
                 let cost = u
                     .get("cost_rub")
@@ -237,5 +269,6 @@ async fn run_stream(
             }
         }
     }
+    flush(&mut calls);
     Ok(())
 }

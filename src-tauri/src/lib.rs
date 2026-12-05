@@ -1,4 +1,5 @@
 mod llm;
+mod tools;
 mod providers;
 
 use tauri_plugin_sql::{Migration, MigrationKind};
@@ -102,6 +103,14 @@ pub fn run() {
             llm::chat_stream,
             llm::chat_cancel,
             read_text_file,
+            tools::web_fetch,
+            tools::web_search,
+            tools::run_command,
+            tools::fs_read,
+            tools::fs_write,
+            tools::fs_list,
+            tools::read_attachment,
+            tools::default_workdir,
             write_text_file,
         ])
         .run(tauri::generate_context!())

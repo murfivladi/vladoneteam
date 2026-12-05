@@ -113,6 +113,24 @@ export function Settings({ t, prefs, providers, onPrefs, onProvidersChanged, upd
         </div>
 
         <div className="card">
+          <h2>{t("tools")}</h2>
+          <span className="small">{t("toolsList")}</span>
+          <div className="field">
+            <label htmlFor="wd">{t("workdir")}</label>
+            <input id="wd" className="input" value={prefs.workdir} onChange={(e) => onPrefs({ workdir: e.target.value })} />
+          </div>
+          <div className="field">
+            <span className="label">{t("modeLabel")}</span>
+            <div className="row">
+              {(["ask", "auto"] as const).map((m) => (
+                <button key={m} className={"chip" + (prefs.toolsMode === m ? " on" : "")} aria-pressed={prefs.toolsMode === m} onClick={() => onPrefs({ toolsMode: m })}>{t(`mode_${m}`)}</button>
+              ))}
+            </div>
+            <span className="small">{t("modeHint")}</span>
+          </div>
+        </div>
+
+        <div className="card">
           <h2>{t("models")}</h2>
           <span className="label">{t("singleAgent")}</span>
           <ModelPicker t={t} providers={providers} providerId={prefs.providerId} model={prefs.model}

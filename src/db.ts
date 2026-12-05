@@ -29,6 +29,7 @@ export interface Msg {
   cost_rub: number | null;
   error: string | null;
   created_at: number;
+  meta?: string | null;
 }
 
 export const store = {
@@ -67,9 +68,9 @@ export const store = {
   },
   async addMessage(m: Msg) {
     await (await db()).execute(
-      `INSERT INTO messages (id, chat_id, role, content, model, prompt_tokens, completion_tokens, cost_rub, error, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-      [m.id, m.chat_id, m.role, m.content, m.model, m.prompt_tokens, m.completion_tokens, m.cost_rub, m.error, m.created_at],
+      `INSERT INTO messages (id, chat_id, role, content, model, prompt_tokens, completion_tokens, cost_rub, error, created_at, meta)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [m.id, m.chat_id, m.role, m.content, m.model, m.prompt_tokens, m.completion_tokens, m.cost_rub, m.error, m.created_at, m.meta ?? null],
     );
   },
   async spentSince(ts: number): Promise<number> {

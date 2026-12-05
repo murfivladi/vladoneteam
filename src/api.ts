@@ -23,12 +23,14 @@ export interface Balance {
 export type StreamEvent =
   | { type: "delta"; text: string }
   | { type: "usage"; promptTokens: number; completionTokens: number; costRub: number | null }
+  | { type: "toolCalls"; calls: unknown[] }
   | { type: "done" }
   | { type: "error"; message: string };
 
 export interface ChatMessage {
-  role: "system" | "user" | "assistant";
-  content: string;
+  role: "system" | "user" | "assistant" | "tool";
+  content: string | unknown[] | null;
+  [k: string]: unknown;
 }
 
 export const api = {
@@ -45,12 +47,13 @@ export const api = {
     streamId: string,
     providerId: string,
     model: string,
-    messages: ChatMessage[],
+    messages: unknown[],
     onEvent: (e: StreamEvent) => void,
+    tools?: unknown[] | null,
   ) => {
     const ch = new Channel<StreamEvent>();
     ch.onmessage = onEvent;
-    return invoke<void>("chat_stream", { streamId, providerId, model, messages, onEvent: ch });
+    return invoke<void>("chat_stream", { streamId, providerId, model, messages, tools: tools ?? null, onEvent: ch });
   },
 };
 

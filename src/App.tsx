@@ -12,6 +12,9 @@ import { UpdateBanner } from "./components/UpdateBanner";
 import { TeamsView } from "./components/TeamsView";
 import { RunView } from "./components/RunView";
 import { loadModels } from "./components/ModelPicker";
+import { invoke } from "@tauri-apps/api/core";
+import { toolCtx, type Attachment, type ToolsMode } from "./tools";
+import { ConfirmDialog } from "./components/Attachments";
 import { checkForUpdate, type UpdateState } from "./updater";
 import { teamStore } from "./teams/store";
 import { getRun, onRunsChanged, startRun, forgetRun } from "./teams/runtime";
@@ -31,19 +34,21 @@ export interface Prefs {
   cheapModel: string;
   /** Команда для новых задач; пусто — один агент */
   teamId: string;
+  toolsMode: ToolsMode;
+  workdir: string;
   onboarded: boolean;
 }
 
 export type View =
   | { kind: "home" }
-  | { kind: "chat"; id: string; autoSend?: string }
+  | { kind: "chat"; id: string; autoSend?: string; autoAtts?: Attachment[] }
   | { kind: "run"; id: string }
   | { kind: "teams" }
   | { kind: "settings" };
 
 const DEFAULT_PREFS: Prefs = {
   lang: "ru", theme: "dark", accent: "#8b7cff", providerId: "polza", model: "",
-  strongModel: "", cheapModel: "", teamId: "", onboarded: false,
+  strongModel: "", cheapModel: "", teamId: "", toolsMode: "ask", workdir: "", onboarded: false,
 };
 
 function startOfDay() {
@@ -120,6 +125,8 @@ export default function App() {
         strongModel: s.strongModel ?? s.model ?? "",
         cheapModel: s.cheapModel ?? "",
         teamId: s.teamId ?? "",
+        toolsMode: (s.toolsMode as ToolsMode) ?? "ask",
+        workdir: s.workdir || (await invoke<string>("default_workdir")),
         onboarded: s.onboarded === "1",
       };
       setPrefs(loadedPrefs);
@@ -136,16 +143,19 @@ export default function App() {
     })();
   }, [refreshProviders, refreshData, refreshTeams, updatePrefs]);
 
+  useEffect(() => { toolCtx.workdir = prefs.workdir; toolCtx.mode = prefs.toolsMode; }, [prefs.workdir, prefs.toolsMode]);
+
   useEffect(() => {
     document.documentElement.dataset.theme = prefs.theme;
     document.documentElement.lang = prefs.lang;
     document.documentElement.style.setProperty("--accent", prefs.accent);
   }, [prefs.theme, prefs.lang, prefs.accent]);
 
-  const startTask = async (text: string) => {
+  const startTask = async (text: string, atts: Attachment[] = []) => {
     const team = teams.find((x) => x.id === prefs.teamId);
+    if (!text) text = atts.map((a) => a.name).join(", ");
     if (team) {
-      const id = await startRun(text, team, models);
+      const id = await startRun(text, team, models, atts);
       await refreshData();
       setView({ kind: "run", id });
       return;
@@ -157,7 +167,7 @@ export default function App() {
     };
     await store.createChat(chat);
     setChats((c) => [chat, ...c]);
-    setView({ kind: "chat", id: chat.id, autoSend: text });
+    setView({ kind: "chat", id: chat.id, autoSend: text, autoAtts: atts });
   };
 
   const openChat = (id: string) => {
@@ -181,6 +191,7 @@ export default function App() {
       <div className="glow a" aria-hidden="true" />
       <div className="glow b" aria-hidden="true" />
       <TitleBar t={t} />
+      <ConfirmDialog t={t} />
       {!updHidden && <UpdateBanner t={t} state={upd} onState={setUpd} onDismiss={() => setUpdHidden(true)} />}
       {!loaded ? null : needsOnboarding ? (
         <Onboarding
@@ -195,7 +206,7 @@ export default function App() {
               <Home t={t} prefs={prefs} providers={providers} chats={chats} teams={teams} onPrefs={updatePrefs} onStart={startTask} onOpen={openChat} />
             )}
             {view.kind === "chat" && (
-              <ChatView key={view.id} t={t} chatId={view.id} autoSend={view.autoSend} providers={providers} onChanged={refreshData} />
+              <ChatView key={view.id} t={t} chatId={view.id} autoSend={view.autoSend} autoAtts={view.autoAtts} providers={providers} onChanged={refreshData} />
             )}
             {view.kind === "run" && <RunHost key={view.id} t={t} id={view.id} models={models} chats={chats} />}
             {view.kind === "teams" && (

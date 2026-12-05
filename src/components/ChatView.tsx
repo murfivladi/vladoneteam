@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { api, errText, rub, uid, type ChatMessage, type Provider } from "../api";
+import { errText, rub, uid, type ChatMessage, type Provider } from "../api";
+import { agentLoop, cancelLoop, userContent, type Attachment } from "../tools";
+import { Attachments, AttachButton } from "./Attachments";
 import { store, type Chat, type Msg } from "../db";
 import type { T } from "../i18n";
 import { ModelPicker } from "./ModelPicker";
@@ -11,6 +13,7 @@ interface Props {
   t: T;
   chatId: string;
   autoSend?: string;
+  autoAtts?: Attachment[];
   providers: Provider[];
   onChanged: () => void;
 }
@@ -21,9 +24,12 @@ interface Live {
 }
 
 const SYSTEM_PROMPT =
-  "Ты — агент приложения VladoneTeam. Отвечай по делу, на языке пользователя, используй Markdown для структуры и кода.";
+  "Ты — агент приложения VladoneTeam на Windows. Отвечай по делу, на языке пользователя, используй Markdown. " +
+  "У тебя есть инструменты: web_search и web_fetch (интернет), run_command (PowerShell), read_file, write_file, list_files. " +
+  "Используй их, когда это нужно: ищи актуальные данные в интернете, создавай и правь файлы, запускай команды. Относительные пути — от рабочей папки.";
 
-export function ChatView({ t, chatId, autoSend, providers, onChanged }: Props) {
+export function ChatView({ t, chatId, autoSend, autoAtts, providers, onChanged }: Props) {
+  const [atts, setAtts] = useState<Attachment[]>([]);
   const [chat, setChat] = useState<Chat | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [live, setLive] = useState<Live | null>(null);
@@ -41,7 +47,7 @@ export function ChatView({ t, chatId, autoSend, providers, onChanged }: Props) {
       setMsgs(m);
       if (autoSend && c && sentAuto.current !== chatId) {
         sentAuto.current = chatId;
-        send(autoSend, m, c);
+        send(autoSend, m, c, autoAtts ?? []);
       }
     })();
     return () => { alive = false; };
@@ -52,12 +58,14 @@ export function ChatView({ t, chatId, autoSend, providers, onChanged }: Props) {
     bottom.current?.scrollIntoView({ block: "end" });
   }, [msgs.length, live?.text]);
 
-  async function send(content: string, base: Msg[] = msgs, c: Chat | null = chat) {
-    if (!c || live || !content.trim()) return;
+  async function send(content: string, base: Msg[] = msgs, c: Chat | null = chat, files: Attachment[] = atts) {
+    if (!c || live || (!content.trim() && !files.length)) return;
     const userMsg: Msg = {
       id: uid(), chat_id: c.id, role: "user", content, model: null,
       prompt_tokens: null, completion_tokens: null, cost_rub: null, error: null, created_at: Date.now(),
+      meta: files.length ? JSON.stringify(files) : null,
     };
+    setAtts([]);
     await store.addMessage(userMsg);
     const list = [...base, userMsg];
     setMsgs(list);
@@ -65,7 +73,10 @@ export function ChatView({ t, chatId, autoSend, providers, onChanged }: Props) {
 
     const history: ChatMessage[] = [
       { role: "system", content: SYSTEM_PROMPT },
-      ...list.filter((m) => !m.error && m.content).map((m) => ({ role: m.role, content: m.content })),
+      ...list.filter((m) => !m.error && (m.content || m.meta)).map((m) => ({
+        role: m.role,
+        content: m.role === "user" && m.meta ? userContent(m.content, JSON.parse(m.meta) as Attachment[]) : m.content,
+      })),
     ];
     const streamId = uid();
     let acc = "";
@@ -75,18 +86,14 @@ export function ChatView({ t, chatId, autoSend, providers, onChanged }: Props) {
     setLive({ streamId, text: "" });
 
     try {
-      await api.stream(streamId, c.provider_id, c.model, history, (e) => {
-        if (e.type === "delta") {
-          acc += e.text;
-          setLive({ streamId, text: acc });
-        } else if (e.type === "usage") {
-          usage = { p: e.promptTokens, c: e.completionTokens, cost: e.costRub };
-        } else if (e.type === "error") {
-          error = e.message;
-        }
+      const r = await agentLoop({
+        streamId, providerId: c.provider_id, model: c.model, messages: history,
+        onDelta: (d) => { acc += d; setLive({ streamId, text: acc }); },
       });
+      usage = { p: r.promptTokens ?? 0, c: r.completionTokens ?? 0, cost: r.cost };
+      if (r.promptTokens == null) usage = null;
     } catch (e) {
-      error = error ?? errText(e);
+      error = errText(e);
     }
 
     const u = usage as { p: number; c: number; cost: number | null } | null;
@@ -105,7 +112,7 @@ export function ChatView({ t, chatId, autoSend, providers, onChanged }: Props) {
   const stop = () => {
     if (!live) return;
     stopped.current = true;
-    api.cancel(live.streamId);
+    cancelLoop(live.streamId);
   };
 
   const changeModel = async (providerId: string, model: string) => {
@@ -130,7 +137,7 @@ export function ChatView({ t, chatId, autoSend, providers, onChanged }: Props) {
       <div className="scroll">
         <div className="messages">
           {msgs.map((m) => (m.role === "user" ? (
-            <div className="msg user" key={m.id}><div className="bubble">{m.content}</div></div>
+            <div className="msg user" key={m.id}><div className="bubble">{m.content}{m.meta && <Attachments list={JSON.parse(m.meta)} />}</div></div>
           ) : (
             <div className="msg" key={m.id}>
               <span className="orb" aria-hidden="true" />
@@ -163,7 +170,9 @@ export function ChatView({ t, chatId, autoSend, providers, onChanged }: Props) {
       </div>
 
       <div className="footer">
+        {atts.length > 0 && <div style={{ maxWidth: 900, margin: "0 auto 8px" }}><Attachments list={atts} onRemove={(i) => setAtts(atts.filter((_, j) => j !== i))} /></div>}
         <div className="composer">
+          <AttachButton t={t} onAdd={(a) => setAtts([...atts, ...a])} />
           <label htmlFor="msg" className="visually-hidden">{t("messagePh")}</label>
           <textarea
             id="msg"
@@ -178,7 +187,7 @@ export function ChatView({ t, chatId, autoSend, providers, onChanged }: Props) {
           {live ? (
             <button className="btn danger" onClick={stop}><IconStop /> {t("stop")}</button>
           ) : (
-            <button className="btn accent" aria-label={t("send")} onClick={() => send(text)} disabled={!text.trim()}><IconArrow /></button>
+            <button className="btn accent" aria-label={t("send")} onClick={() => send(text)} disabled={!text.trim() && !atts.length}><IconArrow /></button>
           )}
         </div>
       </div>

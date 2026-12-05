@@ -6,7 +6,7 @@
  */
 import type { Agent, PlanItem, Question, RunMsg, Subtask, SubtaskStatus, Team } from "./types";
 
-export interface LlmMessage { role: "system" | "user" | "assistant"; content: string }
+export interface LlmMessage { role: "system" | "user" | "assistant"; content: string | unknown[] }
 export interface LlmResult { text: string; promptTokens: number | null; completionTokens: number | null; cost: number | null }
 export interface LlmCall {
   streamId: string;
@@ -14,6 +14,8 @@ export interface LlmCall {
   model: string;
   messages: LlmMessage[];
   onDelta: (text: string) => void;
+  /** false — без инструментов (служебные JSON-вызовы) */
+  tools?: boolean;
 }
 
 export interface EngineDeps {
@@ -80,12 +82,19 @@ export class TeamRun {
   private planResolve: ((p: PlanItem[] | null) => void) | null = null;
   private stopped = false;
 
-  constructor(opts: { id: string; team: Team; task: string; deps: EngineDeps; models: ModelDefaults; restored?: { messages: RunMsg[]; subtasks: Subtask[]; status: RunStatus } }) {
+  private attachments: { text: string; images: unknown[] } = { text: "", images: [] };
+
+  constructor(opts: { id: string; team: Team; task: string; deps: EngineDeps; models: ModelDefaults; attachments?: { kind: string; dataUrl?: string; text?: string; name: string; path: string; size?: number }[]; restored?: { messages: RunMsg[]; subtasks: Subtask[]; status: RunStatus } }) {
     this.id = opts.id;
     this.team = opts.team;
     this.task = opts.task;
     this.deps = opts.deps;
     this.models = opts.models;
+    for (const a of opts.attachments ?? []) {
+      if (a.kind === "image" && a.dataUrl) this.attachments.images.push({ type: "image_url", image_url: { url: a.dataUrl } });
+      else if (a.kind === "text") this.attachments.text += `\n\nФайл «${a.name}» (${a.path}):\n\`\`\`\n${(a.text ?? "").slice(0, 60000)}\n\`\`\``;
+      else this.attachments.text += `\n\nПрикреплён файл «${a.name}»: ${a.path}. Его можно обработать инструментами.`;
+    }
     for (const a of this.team.agents) this.agentState[a.id] = "idle";
     if (opts.restored) {
       this.messages = opts.restored.messages;
@@ -222,13 +231,14 @@ export class TeamRun {
       a.prompt,
       `Ты — «${a.name}» (${a.role}) в команде «${this.team.name}». Состав команды:\n${team}`,
       "Отвечай на языке задачи владельца. Используй Markdown. Не выдумывай факты.",
+      "У тебя есть инструменты: web_search, web_fetch (интернет), run_command (PowerShell на компьютере владельца), read_file, write_file, list_files. Используй их, когда это нужно для задачи: проверяй факты в интернете, сохраняй результаты в файлы, если просят.",
       this.clarifications && `Уточнения владельца:\n${this.clarifications}`,
       myNotes && `Указания владельца, данные по ходу работы (они важнее исходного плана):\n${myNotes}`,
     ].filter(Boolean).join("\n\n");
   }
 
   /** Один вызов агента. visible — показать ответ в ленте как сообщение. */
-  private async ask(a: Agent, user: string, opts: { visible: boolean; kind?: RunMsg["kind"]; from?: string; meta?: string | null }) {
+  private async ask(a: Agent, user: string, opts: { visible: boolean; kind?: RunMsg["kind"]; from?: string; meta?: string | null; noTools?: boolean }) {
     await this.gate();
     const { providerId, model } = this.modelFor(a);
     if (!model) throw new Error(`Не выбрана модель для «${a.name}». Укажите модели в Настройках.`);
@@ -242,7 +252,11 @@ export class TeamRun {
     try {
       res = await this.deps.llm({
         streamId, providerId, model,
-        messages: [{ role: "system", content: this.systemFor(a) }, { role: "user", content: user }],
+        tools: !opts.noTools,
+        messages: [
+          { role: "system", content: this.systemFor(a) },
+          { role: "user", content: this.withAttachments(user) },
+        ],
         onDelta: (d) => {
           text += d;
           this.agentState[a.id] = "writing";
@@ -277,11 +291,16 @@ export class TeamRun {
     return { text: res.text, cost };
   }
 
+  private withAttachments(user: string): string | unknown[] {
+    const text = this.attachments.text ? `${user}\n\nВложения владельца:${this.attachments.text}` : user;
+    return this.attachments.images.length ? [{ type: "text", text }, ...this.attachments.images] : text;
+  }
+
   private async askJson<T>(a: Agent, user: string): Promise<T | null> {
-    const first = await this.ask(a, user + "\n\nОтветь ТОЛЬКО валидным JSON без пояснений.", { visible: false });
+    const first = await this.ask(a, user + "\n\nОтветь ТОЛЬКО валидным JSON без пояснений.", { visible: false, noTools: true });
     const parsed = extractJson<T>(first.text);
     if (parsed) return parsed;
-    const second = await this.ask(a, `${user}\n\nПредыдущий ответ не был валидным JSON:\n${clip(first.text, 1500)}\n\nВерни ТОЛЬКО валидный JSON.`, { visible: false });
+    const second = await this.ask(a, `${user}\n\nПредыдущий ответ не был валидным JSON:\n${clip(first.text, 1500)}\n\nВерни ТОЛЬКО валидный JSON.`, { visible: false, noTools: true });
     return extractJson<T>(second.text);
   }
 

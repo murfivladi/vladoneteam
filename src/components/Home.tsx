@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { readDropped, type Attachment } from "../tools";
+import { Attachments, AttachButton } from "./Attachments";
 import { rub, type Provider } from "../api";
 import type { Chat } from "../db";
 import type { T } from "../i18n";
@@ -15,31 +18,49 @@ interface Props {
   chats: Chat[];
   teams: Team[];
   onPrefs: (p: Partial<Prefs>) => void;
-  onStart: (text: string) => void;
+  onStart: (text: string, atts: Attachment[]) => void;
   onOpen: (id: string) => void;
 }
 
 export function Home({ t, prefs, providers, chats, teams, onPrefs, onStart, onOpen }: Props) {
   const [text, setText] = useState("");
+  const [atts, setAtts] = useState<Attachment[]>([]);
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    getCurrentWebview().onDragDropEvent((e) => {
+      if (e.payload.type === "over" || e.payload.type === "enter") setOver(true);
+      else if (e.payload.type === "leave") setOver(false);
+      else if (e.payload.type === "drop") { setOver(false); readDropped(e.payload.paths).then((a) => setAtts((x) => [...x, ...a])); }
+    }).then((f) => { off = f; }).catch(() => {});
+    return () => off?.();
+  }, []);
   const team = teams.find((x) => x.id === prefs.teamId);
   const ready = team ? true : !!prefs.model;
   const go = () => {
-    if (!text.trim() || !ready) return;
-    onStart(text.trim());
+    if ((!text.trim() && !atts.length) || !ready) return;
+    onStart(text.trim(), atts);
     setText("");
+    setAtts([]);
   };
   return (
     <div className="scroll">
       <div className="home">
         <h1>{t("hello")}</h1>
-        <div className="composer">
+        <div className={"composer" + (over ? " drop-hint" : "")}>
           <label htmlFor="task" className="visually-hidden">{t("placeholder")}</label>
           <textarea
             id="task" rows={3} autoFocus placeholder={t("placeholder")} value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go(); } }}
           />
+          {atts.length > 0 && <Attachments list={atts} onRemove={(i) => setAtts(atts.filter((_, j) => j !== i))} />}
           <div className="row">
+            <AttachButton t={t} onAdd={(a) => setAtts([...atts, ...a])} />
+            <button className={"chip" + (prefs.toolsMode === "auto" ? " on" : "")} title={t("modeHint")}
+              onClick={() => onPrefs({ toolsMode: prefs.toolsMode === "auto" ? "ask" : "auto" })}>
+              {t("modeLabel")}: {t(prefs.toolsMode === "auto" ? "mode_auto" : "mode_ask")}
+            </button>
             <label className="visually-hidden" htmlFor="team-pick">{t("team")}</label>
             <span className="chip" style={{ paddingRight: 4 }}>
               <IconTeam />
@@ -59,7 +80,7 @@ export function Home({ t, prefs, providers, chats, teams, onPrefs, onStart, onOp
               </span>
             )}
             <span className="spacer" />
-            <button className="btn accent" onClick={go} disabled={!text.trim() || !ready}>
+            <button className="btn accent" onClick={go} disabled={(!text.trim() && !atts.length) || !ready}>
               {t("start")} <IconArrow />
             </button>
           </div>

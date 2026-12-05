@@ -1,6 +1,6 @@
 [package]
 name = "vladoneteam"
-version = "0.2.0"
+version = "0.3.0"
 description = "VladoneTeam — команда ИИ-агентов для Windows 11"
 authors = ["Vlad"]
 edition = "2021"
@@ -23,7 +23,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
 futures-util = "0.3"
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["sync", "process", "time"] }
+base64 = "0.22"
+urlencoding = "2"
 keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native"] }
 
 [profile.release]

@@ -254,3 +254,17 @@ select.bare option { background: var(--bg-solid); }
 .card.attention > .row:last-child { flex-wrap: nowrap; }
 @media (max-width: 1250px) { .run-side { display: none; } .run-feed:not(.wide) { width: 340px; } }
 .kanban { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); min-width: 0; }
+
+/* Вложения и подтверждения */
+.atts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.att { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; padding: 4px 8px 4px 4px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; }
+.att img { width: 36px; height: 36px; object-fit: cover; border-radius: 7px; }
+.att-ext { width: 36px; height: 36px; border-radius: 7px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 20%, transparent); text-transform: uppercase; font-weight: 600; font-size: 10px; }
+.att-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal-back { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); }
+.modal { width: min(640px, 92vw); padding: 22px; border-radius: 20px; background: var(--bg-solid); border: 1px solid color-mix(in srgb, var(--warn) 50%, transparent); box-shadow: 0 30px 80px rgba(0,0,0,0.6); display: flex; flex-direction: column; gap: 14px; }
+.modal h2 { margin: 0; font-family: var(--font-display); font-size: 20px; }
+.cf-detail { margin: 0; max-height: 40vh; overflow: auto; padding: 12px; border-radius: 12px; background: rgba(0,0,0,0.35); border: 1px solid var(--line); white-space: pre-wrap; font: 13px/1.5 "Cascadia Code", Consolas, monospace; }
+.md blockquote { margin: 6px 0; padding: 6px 12px; border-radius: 10px; background: var(--panel-2); color: var(--text-2); font-size: 13px; }
+.md blockquote p { margin: 0; }
+.drop-hint { outline: 2px dashed var(--accent); outline-offset: 4px; }
