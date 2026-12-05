@@ -19,6 +19,17 @@ export function guessDefaultModel(ids: string[]) {
   );
 }
 
+export function guessCheapModel(ids: string[]) {
+  const by = (f: (s: string) => boolean) => ids.find(f);
+  return (
+    by((s) => s.includes("deepseek") && (s.includes("chat") || s.includes("v3"))) ??
+    by((s) => s.includes("deepseek")) ??
+    by((s) => s.includes("qwen")) ??
+    by((s) => s.includes("haiku")) ??
+    ""
+  );
+}
+
 interface Props {
   t: T;
   prefs: Prefs;
@@ -44,7 +55,11 @@ export function Onboarding({ t, prefs, providers, onPrefs, onProvidersChanged, o
       if (key.trim()) await api.setKey("polza", key);
       const models = await loadModels("polza", true);
       await onProvidersChanged();
-      if (!prefs.model) onPrefs({ providerId: "polza", model: guessDefaultModel(models.map((m) => m.id)) });
+      const ids = models.map((m) => m.id);
+      if (!prefs.model) {
+        const strong = guessDefaultModel(ids);
+        onPrefs({ providerId: "polza", model: strong, strongModel: strong, cheapModel: guessCheapModel(ids) || strong });
+      }
       setMsg({ ok: true, text: t("keyOk", { n: models.length }) });
     } catch (e) {
       setMsg({ ok: false, text: errText(e) });
@@ -132,7 +147,10 @@ export function Onboarding({ t, prefs, providers, onPrefs, onProvidersChanged, o
             <h1>{t("wzModelTitle")}</h1>
             <p style={{ margin: 0, color: "var(--text-2)" }}>{t("wzModelText")}</p>
             <ModelPicker t={t} providers={providers} providerId={prefs.providerId} model={prefs.model}
-              onChange={(providerId, model) => onPrefs({ providerId, model })} />
+              onChange={(providerId, model) => onPrefs({ providerId, model, strongModel: model })} />
+            <p style={{ margin: 0, color: "var(--text-2)" }}>{t("cheapModel")}</p>
+            <ModelPicker t={t} providers={providers} providerId={prefs.providerId} model={prefs.cheapModel}
+              onChange={(_p, model) => onPrefs({ cheapModel: model })} />
           </>
         )}
 

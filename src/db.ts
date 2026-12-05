@@ -14,6 +14,8 @@ export interface Chat {
   created_at: number;
   updated_at: number;
   cost?: number | null;
+  status?: string | null;
+  team_json?: string | null;
 }
 
 export interface Msg {
@@ -56,6 +58,9 @@ export const store = {
     const d = await db();
     await d.execute("DELETE FROM messages WHERE chat_id=$1", [id]);
     await d.execute("DELETE FROM chats WHERE id=$1", [id]);
+  },
+  async deleteSubtasks(chatId: string) {
+    await (await db()).execute("DELETE FROM subtasks WHERE chat_id=$1", [chatId]);
   },
   async messages(chatId: string): Promise<Msg[]> {
     return (await db()).select<Msg[]>("SELECT * FROM messages WHERE chat_id=$1 ORDER BY created_at ASC", [chatId]);

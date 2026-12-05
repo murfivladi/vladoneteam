@@ -57,6 +57,9 @@ jobs:
       - name: Установить зависимости
         run: npm ci
 
+      - name: Тесты движка команд
+        run: npm test
+
       - name: Собрать, подписать обновление и выпустить релиз
         uses: tauri-apps/tauri-action@v0
         env:

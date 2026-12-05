@@ -13,6 +13,8 @@
     "sql:default",
     "sql:allow-execute",
     "updater:default",
-    "process:allow-restart"
+    "process:allow-restart",
+    "dialog:allow-open",
+    "dialog:allow-save"
   ]
 }

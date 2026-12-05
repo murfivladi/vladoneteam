@@ -2,8 +2,8 @@ import type { Balance } from "../api";
 import { rub } from "../api";
 import type { Chat } from "../db";
 import type { T } from "../i18n";
-import type { View } from "../App";
-import { IconChat, IconGear, IconPlus, IconTrash } from "./Icons";
+import { isTeamChat, type View } from "../App";
+import { IconChat, IconGear, IconPlus, IconTeam, IconTrash } from "./Icons";
 
 interface Props {
   t: T;
@@ -12,32 +12,41 @@ interface Props {
   balance: Balance | null;
   spentToday: number;
   onNav: (v: View) => void;
+  onOpen: (id: string) => void;
   onDelete: (id: string) => void;
 }
 
-export function Sidebar({ t, view, chats, balance, spentToday, onNav, onDelete }: Props) {
+const ACTIVE = new Set(["running", "waiting", "paused"]);
+
+export function Sidebar({ t, view, chats, balance, spentToday, onNav, onOpen, onDelete }: Props) {
+  const current = view.kind === "chat" || view.kind === "run" ? view.id : null;
   return (
     <nav className="sidebar" aria-label={t("chats")}>
-      <button className={"navbtn primary"} onClick={() => onNav({ kind: "home" })}>
+      <button className="navbtn primary" onClick={() => onNav({ kind: "home" })}>
         <IconPlus /> {t("newTask")}
+      </button>
+      <button className={"navbtn" + (view.kind === "teams" ? " active" : "")} onClick={() => onNav({ kind: "teams" })}>
+        <IconTeam /> {t("teams")}
       </button>
       <div className="section-label">{t("chats")}</div>
       <div className="chatlist">
         {chats.length === 0 && <div className="small" style={{ padding: "4px 12px" }}>{t("noChats")}</div>}
-        {chats.map((c) => (
-          <div className="chatitem" key={c.id}>
-            <button
-              className={"navbtn" + (view.kind === "chat" && view.id === c.id ? " active" : "")}
-              onClick={() => onNav({ kind: "chat", id: c.id })}
-              title={c.title}
-            >
-              <IconChat /> <span className="title">{c.title}</span>
-            </button>
-            <button className="del" aria-label={`${t("delete")}: ${c.title}`} onClick={() => onDelete(c.id)}>
-              <IconTrash />
-            </button>
-          </div>
-        ))}
+        {chats.map((c) => {
+          const team = isTeamChat(c);
+          const busy = c.status != null && ACTIVE.has(c.status);
+          return (
+            <div className="chatitem" key={c.id}>
+              <button className={"navbtn" + (current === c.id ? " active" : "")} onClick={() => onOpen(c.id)} title={c.title}>
+                {team ? <IconTeam /> : <IconChat />}
+                <span className="title">{c.title}</span>
+                {busy && <span className={"live-dot" + (c.status === "waiting" ? " warn" : "")} aria-label={t(`status_${c.status as "running"}`)} />}
+              </button>
+              <button className="del" aria-label={`${t("delete")}: ${c.title}`} onClick={() => onDelete(c.id)}>
+                <IconTrash />
+              </button>
+            </div>
+          );
+        })}
       </div>
       <button className={"navbtn" + (view.kind === "settings" ? " active" : "")} onClick={() => onNav({ kind: "settings" })}>
         <IconGear /> {t("settings")}

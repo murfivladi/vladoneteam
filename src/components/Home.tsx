@@ -2,24 +2,29 @@ import { useState } from "react";
 import { rub, type Provider } from "../api";
 import type { Chat } from "../db";
 import type { T } from "../i18n";
-import type { Prefs, View } from "../App";
+import { isTeamChat, type Prefs } from "../App";
+import type { Team } from "../teams/types";
 import { ModelPicker } from "./ModelPicker";
-import { IconArrow } from "./Icons";
+import { IconArrow, IconTeam } from "./Icons";
+import { Orb } from "./Orb";
 
 interface Props {
   t: T;
   prefs: Prefs;
   providers: Provider[];
   chats: Chat[];
+  teams: Team[];
   onPrefs: (p: Partial<Prefs>) => void;
   onStart: (text: string) => void;
-  onNav: (v: View) => void;
+  onOpen: (id: string) => void;
 }
 
-export function Home({ t, prefs, providers, chats, onPrefs, onStart, onNav }: Props) {
+export function Home({ t, prefs, providers, chats, teams, onPrefs, onStart, onOpen }: Props) {
   const [text, setText] = useState("");
+  const team = teams.find((x) => x.id === prefs.teamId);
+  const ready = team ? true : !!prefs.model;
   const go = () => {
-    if (!text.trim()) return;
+    if (!text.trim() || !ready) return;
     onStart(text.trim());
     setText("");
   };
@@ -30,21 +35,31 @@ export function Home({ t, prefs, providers, chats, onPrefs, onStart, onNav }: Pr
         <div className="composer">
           <label htmlFor="task" className="visually-hidden">{t("placeholder")}</label>
           <textarea
-            id="task"
-            rows={3}
-            autoFocus
-            placeholder={t("placeholder")}
-            value={text}
+            id="task" rows={3} autoFocus placeholder={t("placeholder")} value={text}
             onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go(); }
-            }}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go(); } }}
           />
           <div className="row">
-            <ModelPicker compact t={t} providers={providers} providerId={prefs.providerId} model={prefs.model}
-              onChange={(providerId, model) => onPrefs({ providerId, model })} />
+            <label className="visually-hidden" htmlFor="team-pick">{t("team")}</label>
+            <span className="chip" style={{ paddingRight: 4 }}>
+              <IconTeam />
+              <select id="team-pick" className="bare" value={prefs.teamId} onChange={(e) => onPrefs({ teamId: e.target.value })}>
+                <option value="">{t("singleAgent")}</option>
+                {teams.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </span>
+            {!team && (
+              <ModelPicker compact t={t} providers={providers} providerId={prefs.providerId} model={prefs.model}
+                onChange={(providerId, model) => onPrefs({ providerId, model })} />
+            )}
+            {team && (
+              <span className="row" style={{ gap: 4 }} aria-label={team.agents.map((a) => a.name).join(", ")}>
+                {team.agents.map((a) => <span key={a.id} title={`${a.name} — ${a.role}`}><Orb color={a.color} size={18} /></span>)}
+                <span className="small" style={{ marginLeft: 6 }}>{t(`scheme_${team.scheme}`)}</span>
+              </span>
+            )}
             <span className="spacer" />
-            <button className="btn accent" onClick={go} disabled={!text.trim() || !prefs.model}>
+            <button className="btn accent" onClick={go} disabled={!text.trim() || !ready}>
               {t("start")} <IconArrow />
             </button>
           </div>
@@ -56,9 +71,13 @@ export function Home({ t, prefs, providers, chats, onPrefs, onStart, onNav }: Pr
             <div className="card" style={{ gridColumn: "1 / -1" }}>
               <h2>{t("recent")}</h2>
               {chats.slice(0, 6).map((c) => (
-                <button key={c.id} className="navbtn" onClick={() => onNav({ kind: "chat", id: c.id })}>
+                <button key={c.id} className="navbtn" onClick={() => onOpen(c.id)}>
+                  {isTeamChat(c) ? <IconTeam /> : null}
                   <span className="title" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.title}</span>
-                  <span className="small">{c.model.split("/").pop()} · {rub(c.cost ?? 0)}</span>
+                  <span className="small">
+                    {isTeamChat(c) ? c.model.slice(5) : c.model.split("/").pop()} · {rub(c.cost ?? 0)}
+                    {c.status && isTeamChat(c) ? ` · ${t(`status_${c.status as "done"}`)}` : ""}
+                  </span>
                 </button>
               ))}
             </div>

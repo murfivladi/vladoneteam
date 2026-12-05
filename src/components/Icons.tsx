@@ -17,6 +17,12 @@ export const IconGear = () => (
 );
 export const IconTrash = () => (<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" {...base}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>);
 export const IconChat = () => (<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" {...base}><path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.4A8 8 0 1121 12z" /></svg>);
-export const IconMin = () => (<svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor" /></svg>);
+export const IconTeam = () => (
+  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" {...base}>
+    <circle cx="12" cy="5" r="2.4" /><circle cx="5" cy="18" r="2.4" /><circle cx="19" cy="18" r="2.4" />
+    <path d="M12 7.4v4M12 11.4l-5 4.4M12 11.4l5 4.4" />
+  </svg>
+);
+export const IconMin =() => (<svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor" /></svg>);
 export const IconMax = () => (<svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor" /></svg>);
 export const IconClose = () => (<svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor" /></svg>);

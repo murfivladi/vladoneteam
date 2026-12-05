@@ -35,7 +35,47 @@ fn migrations() -> Vec<Migration> {
             );
         "#,
         kind: MigrationKind::Up,
+    },
+    Migration {
+        version: 2,
+        description: "teams, subtasks, agent messages",
+        sql: r#"
+            CREATE TABLE IF NOT EXISTS teams (
+                id TEXT PRIMARY KEY,
+                data TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+            ALTER TABLE chats ADD COLUMN team_json TEXT;
+            ALTER TABLE chats ADD COLUMN status TEXT;
+            ALTER TABLE messages ADD COLUMN agent_id TEXT;
+            ALTER TABLE messages ADD COLUMN kind TEXT;
+            ALTER TABLE messages ADD COLUMN meta TEXT;
+            CREATE TABLE IF NOT EXISTS subtasks (
+                id TEXT PRIMARY KEY,
+                chat_id TEXT NOT NULL,
+                idx INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                assignee TEXT,
+                status TEXT NOT NULL,
+                result TEXT,
+                cost_rub REAL,
+                updated_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_subtasks_chat ON subtasks(chat_id, idx);
+        "#,
+        kind: MigrationKind::Up,
     }]
+}
+
+/// Чтение и запись текстового файла по пути, который пользователь сам выбрал в диалоге.
+#[tauri::command]
+fn read_text_file(path: String) -> Result<String, String> {
+    std::fs::read_to_string(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn write_text_file(path: String, contents: String) -> Result<(), String> {
+    std::fs::write(&path, contents).map_err(|e| e.to_string())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -44,6 +84,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_sql::Builder::default()
                 .add_migrations("sqlite:vladoneteam.db", migrations())
@@ -60,6 +101,8 @@ pub fn run() {
             llm::balance,
             llm::chat_stream,
             llm::chat_cancel,
+            read_text_file,
+            write_text_file,
         ])
         .run(tauri::generate_context!())
         .expect("ошибка запуска VladoneTeam");

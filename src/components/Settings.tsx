@@ -113,9 +113,17 @@ export function Settings({ t, prefs, providers, onPrefs, onProvidersChanged, upd
         </div>
 
         <div className="card">
-          <h2>{t("defaults")}</h2>
+          <h2>{t("models")}</h2>
+          <span className="label">{t("singleAgent")}</span>
           <ModelPicker t={t} providers={providers} providerId={prefs.providerId} model={prefs.model}
             onChange={(providerId, model) => onPrefs({ providerId, model })} />
+          <span className="label">{t("strongModel")}</span>
+          <ModelPicker t={t} providers={providers} providerId={prefs.providerId} model={prefs.strongModel}
+            onChange={(_p, model) => onPrefs({ strongModel: model })} />
+          <span className="label">{t("cheapModel")}</span>
+          <ModelPicker t={t} providers={providers} providerId={prefs.providerId} model={prefs.cheapModel}
+            onChange={(_p, model) => onPrefs({ cheapModel: model })} />
+          <span className="small">{t("autoHint")}</span>
         </div>
 
         <div className="card">
