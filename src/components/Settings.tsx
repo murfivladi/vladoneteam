@@ -1,0 +1,134 @@
+import { useState } from "react";
+import { api, errText, type Provider } from "../api";
+import type { Lang, T } from "../i18n";
+import type { Prefs } from "../App";
+import { ACCENTS } from "./Onboarding";
+import { loadModels, ModelPicker } from "./ModelPicker";
+import { IconTrash } from "./Icons";
+
+interface Props {
+  t: T;
+  prefs: Prefs;
+  providers: Provider[];
+  onPrefs: (p: Partial<Prefs>) => void;
+  onProvidersChanged: () => Promise<Provider[]>;
+}
+
+export function Settings({ t, prefs, providers, onPrefs, onProvidersChanged }: Props) {
+  const [keyFor, setKeyFor] = useState<string | null>(null);
+  const [key, setKey] = useState("");
+  const [form, setForm] = useState({ name: "", baseUrl: "", key: "" });
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const run = async (fn: () => Promise<unknown>, okText = t("saved")) => {
+    setNote(null);
+    try {
+      await fn();
+      await onProvidersChanged();
+      setNote({ ok: true, text: okText });
+    } catch (e) {
+      setNote({ ok: false, text: errText(e) });
+    }
+  };
+
+  const saveKey = (id: string) =>
+    run(async () => {
+      await api.setKey(id, key);
+      const m = await loadModels(id, true);
+      setKey("");
+      setKeyFor(null);
+      return m;
+    });
+
+  const addProvider = () =>
+    run(async () => {
+      const id = form.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "provider";
+      await api.saveProvider({ id, name: form.name.trim(), baseUrl: form.baseUrl.trim() });
+      if (form.key.trim()) {
+        await api.setKey(id, form.key);
+        await loadModels(id, true);
+      }
+      setForm({ name: "", baseUrl: "", key: "" });
+    });
+
+  return (
+    <div className="scroll">
+      <div className="settings">
+        <h1>{t("settings")}</h1>
+
+        <div className="card">
+          <h2>{t("providers")}</h2>
+          {providers.map((p) => (
+            <div key={p.id} className="provider">
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600 }}>{p.name}</div>
+                <div className="small">{p.baseUrl} · <span className={p.hasKey ? "ok" : "err"}>{p.hasKey ? t("hasKey") : t("noKey")}</span></div>
+              </div>
+              {keyFor === p.id ? (
+                <>
+                  <label className="visually-hidden" htmlFor={"k" + p.id}>{t("apiKey")}</label>
+                  <input id={"k" + p.id} type="password" className="input" style={{ width: 260 }} value={key} autoFocus
+                    onChange={(e) => setKey(e.target.value)} onKeyDown={(e) => e.key === "Enter" && saveKey(p.id)} />
+                  <button className="btn accent" onClick={() => saveKey(p.id)} disabled={!key.trim()}>{t("save")}</button>
+                </>
+              ) : (
+                <button className="btn" onClick={() => { setKeyFor(p.id); setKey(""); }}>{t("changeKey")}</button>
+              )}
+              {p.id !== "polza" && (
+                <button className="iconbtn" aria-label={`${t("delete")}: ${p.name}`} onClick={() => run(() => api.deleteProvider(p.id))}><IconTrash /></button>
+              )}
+            </div>
+          ))}
+          <div className="label" style={{ marginTop: 6 }}>{t("addProvider")}</div>
+          <div className="grid" style={{ gridTemplateColumns: "1fr 2fr 1.5fr auto", alignItems: "end", gap: 8 }}>
+            <div className="field"><label htmlFor="pn">{t("name")}</label>
+              <input id="pn" className="input" placeholder="OpenRouter" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+            <div className="field"><label htmlFor="pu">{t("baseUrl")}</label>
+              <input id="pu" className="input" placeholder="https://openrouter.ai/api/v1" value={form.baseUrl} onChange={(e) => setForm({ ...form, baseUrl: e.target.value })} /></div>
+            <div className="field"><label htmlFor="pk">{t("apiKey")}</label>
+              <input id="pk" type="password" className="input" value={form.key} onChange={(e) => setForm({ ...form, key: e.target.value })} /></div>
+            <button className="btn" onClick={addProvider} disabled={!form.name.trim() || !form.baseUrl.trim()}>{t("save")}</button>
+          </div>
+          {note && <span className={"small " + (note.ok ? "ok" : "err")}>{note.text}</span>}
+        </div>
+
+        <div className="card">
+          <h2>{t("defaults")}</h2>
+          <ModelPicker t={t} providers={providers} providerId={prefs.providerId} model={prefs.model}
+            onChange={(providerId, model) => onPrefs({ providerId, model })} />
+        </div>
+
+        <div className="card">
+          <h2>{t("appearance")}</h2>
+          <div className="field">
+            <span className="label">{t("language")}</span>
+            <div className="row">
+              {([["ru", "Русский"], ["en", "English"], ["it", "Italiano"]] as [Lang, string][]).map(([l, label]) => (
+                <button key={l} className={"chip" + (prefs.lang === l ? " on" : "")} aria-pressed={prefs.lang === l} onClick={() => onPrefs({ lang: l })}>{label}</button>
+              ))}
+            </div>
+          </div>
+          <div className="field">
+            <span className="label">{t("theme")}</span>
+            <div className="row">
+              {(["dark", "light"] as const).map((th) => (
+                <button key={th} className={"chip" + (prefs.theme === th ? " on" : "")} aria-pressed={prefs.theme === th} onClick={() => onPrefs({ theme: th })}>{t(th)}</button>
+              ))}
+            </div>
+          </div>
+          <div className="field">
+            <span className="label">{t("accent")}</span>
+            <div className="row">
+              {ACCENTS.map((c) => (
+                <button key={c} aria-label={c} aria-pressed={prefs.accent === c} className={"swatch" + (prefs.accent === c ? " on" : "")} style={{ background: c, color: c }} onClick={() => onPrefs({ accent: c })} />
+              ))}
+              <label className="visually-hidden" htmlFor="ac">{t("accent")}</label>
+              <input id="ac" type="color" value={prefs.accent} onChange={(e) => onPrefs({ accent: e.target.value })}
+                style={{ width: 44, height: 36, border: 0, background: "transparent", padding: 0 }} />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
