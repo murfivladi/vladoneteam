@@ -1,10 +1,12 @@
 name: Сборка и релиз для Windows
 
-# Релиз выпускается при пуше тега vX.Y.Z. Приложение находит его через
-# latest.json и обновляется само. Ручной запуск собирает файлы без релиза.
+# При пуше в main проверяется версия из tauri.conf.json. Если релиза vX.Y.Z
+# ещё нет, сборка создаёт тег и релиз сама. Приложение находит его через
+# latest.json и обновляется. Если релиз уже есть, собираются только файлы в Actions.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths-ignore: ["**.md"]
   workflow_dispatch:
 
 permissions:
@@ -13,10 +15,21 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    env:
-      IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Новая ли это версия
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $v = (Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          gh release view "v$v" --repo "${{ github.repository }}" *> $null
+          $new = if ($LASTEXITCODE -eq 0) { 'false' } else { 'true' }
+          "APP_VERSION=$v" >> $env:GITHUB_ENV
+          "IS_TAG=$new" >> $env:GITHUB_ENV
+          Write-Host "Версия $v, новый релиз: $new"
+          exit 0
 
       - uses: actions/setup-node@v4
         with:
@@ -39,8 +52,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         with:
-          tagName: ${{ env.IS_TAG == 'true' && github.ref_name || '' }}
-          releaseName: VladoneTeam ${{ github.ref_name }}
+          tagName: ${{ env.IS_TAG == 'true' && format('v{0}', env.APP_VERSION) || '' }}
+          releaseName: VladoneTeam v${{ env.APP_VERSION }}
           releaseBody: |
             **Установщик:** `VladoneTeam_*_x64-setup.exe` (рекомендуется) или `.msi`.
             **Без установки:** `VladoneTeam_*_portable.exe` (он не обновляется сам, нужен WebView2, в Windows 11 он уже есть).
@@ -67,4 +80,5 @@ jobs:
         if: env.IS_TAG == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ env.APP_VERSION }}
           files: out/*_portable.exe

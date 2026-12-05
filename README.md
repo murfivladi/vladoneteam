@@ -25,8 +25,7 @@
 
 Как выпустить новую версию:
 1. поднять `version` в `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` и `package.json`;
-2. `git tag vX.Y.Z && git push origin vX.Y.Z`;
-3. GitHub Actions соберёт и подпишет релиз (нужен секрет `TAURI_SIGNING_PRIVATE_KEY`).
+2. закоммитить в `main`. GitHub Actions увидит новую версию, сам создаст тег `vX.Y.Z` и выпустит подписанный релиз (нужен секрет `TAURI_SIGNING_PRIVATE_KEY`).
 
 ## Разработка
 
