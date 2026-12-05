@@ -16,7 +16,8 @@ export function onRunsChanged(fn: () => void) {
 
 function depsFor(chatId: string): EngineDeps {
   return {
-    llm: (c) => agentLoop({ streamId: c.streamId, providerId: c.providerId, model: c.model, messages: c.messages, onDelta: c.onDelta, useTools: c.tools !== false }),
+    llm: (c) => agentLoop({ streamId: c.streamId, providerId: c.providerId, model: c.model, messages: c.messages, onDelta: c.onDelta, useTools: c.tools !== false,
+      onActivity: (a) => c.onActivity?.(a.kind === "reasoning" ? { kind: a.kind, text: a.text } : a.kind === "tool" ? { kind: a.kind, name: a.name, arg: a.arg } : { kind: a.kind, name: a.name, output: a.output }) }),
     cancel: (id) => { cancelLoop(id); },
     saveMsg: (m) => runStore.addMessage(m),
     saveSubtask: (s) => runStore.upsertSubtask(s),

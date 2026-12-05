@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { errText, rub, uid, type ChatMessage, type Provider } from "../api";
-import { agentLoop, cancelLoop, userContent, type Attachment } from "../tools";
+import { activityText, agentLoop, cancelLoop, userContent, type Attachment } from "../tools";
+import { LiveActivity } from "./LiveActivity";
 import { Attachments, AttachButton } from "./Attachments";
 import { store, type Chat, type Msg } from "../db";
 import type { T } from "../i18n";
@@ -21,6 +22,7 @@ interface Props {
 interface Live {
   streamId: string;
   text: string;
+  activity?: string;
 }
 
 const SYSTEM_PROMPT =
@@ -88,7 +90,8 @@ export function ChatView({ t, chatId, autoSend, autoAtts, providers, onChanged }
     try {
       const r = await agentLoop({
         streamId, providerId: c.provider_id, model: c.model, messages: history,
-        onDelta: (d) => { acc += d; setLive({ streamId, text: acc }); },
+        onDelta: (d) => { acc += d; setLive((l) => ({ streamId, text: acc, activity: l?.activity })); },
+        onActivity: (a) => setLive((l) => ({ streamId, text: acc, activity: activityText(l?.activity ?? "", a) })),
       });
       usage = { p: r.promptTokens ?? 0, c: r.completionTokens ?? 0, cost: r.cost };
       if (r.promptTokens == null) usage = null;
@@ -158,6 +161,7 @@ export function ChatView({ t, chatId, autoSend, autoAtts, providers, onChanged }
               <span className="orb thinking" aria-hidden="true" />
               <div className="body">
                 <span className="who">{t("assistant")} · {chat.model.split("/").pop()}</span>
+                {live.activity && <LiveActivity text={live.activity} />}
                 <div className="md" aria-live="polite">
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>{live.text}</ReactMarkdown>
                   <span className="caret" aria-hidden="true" />

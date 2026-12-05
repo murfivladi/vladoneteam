@@ -14,6 +14,7 @@ export interface LlmCall {
   model: string;
   messages: LlmMessage[];
   onDelta: (text: string) => void;
+  onActivity?: (a: { kind: string; text?: string; name?: string; arg?: string; output?: string }) => void;
   /** false — без инструментов (служебные JSON-вызовы) */
   tools?: boolean;
 }
@@ -62,6 +63,8 @@ export class TeamRun {
   subtasks: Subtask[] = [];
   agentState: Record<string, AgentState> = {};
   live: Record<string, string> = {};
+  /** Живой поток работы агентов: размышления, инструменты, служебные шаги */
+  activity: Record<string, string> = {};
   /** Кто кому сейчас передаёт работу — для анимации на карте */
   flows: { from: string; to: string; at: number }[] = [];
   totalCost = 0;
@@ -169,6 +172,7 @@ export class TeamRun {
   private finish(e: unknown) {
     for (const a of this.team.agents) this.agentState[a.id] = "idle";
     this.live = {};
+    this.activity = {};
     if (e instanceof StopError || this.stopped) {
       this.setStatus("stopped");
     } else {
@@ -261,6 +265,15 @@ export class TeamRun {
           text += d;
           this.agentState[a.id] = "writing";
           if (opts.visible) this.live = { ...this.live, [a.id]: text };
+          else this.activity = { ...this.activity, [a.id]: "Служебный шаг (план, вопросы, проверка):\n" + text.slice(-1500) };
+          this.emit();
+        },
+        onActivity: (x) => {
+          const prev = this.activity[a.id] ?? "";
+          const add = x.kind === "reasoning" ? x.text ?? ""
+            : x.kind === "tool" ? `\n\n⚙ ${x.name} ${(x.arg ?? "").slice(0, 200)}\n`
+            : (x.output ?? "").slice(0, 1200) + "\n";
+          this.activity = { ...this.activity, [a.id]: (prev + add).slice(-6000) };
           this.emit();
         },
       });
@@ -269,6 +282,9 @@ export class TeamRun {
       const rest = { ...this.live };
       delete rest[a.id];
       this.live = rest;
+      const act = { ...this.activity };
+      delete act[a.id];
+      this.activity = act;
       this.agentState[a.id] = "done";
     }
     if (this.stopped) throw new StopError();

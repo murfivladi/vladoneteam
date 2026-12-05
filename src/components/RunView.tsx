@@ -6,6 +6,7 @@ import type { T } from "../i18n";
 import type { TeamRun } from "../teams/engine";
 import type { Agent, PlanItem, Question, RunMsg, SubtaskStatus } from "../teams/types";
 import { Orb } from "./Orb";
+import { LiveActivity } from "./LiveActivity";
 import { IconArrow, IconStop } from "./Icons";
 
 type Tab = "chat" | "map" | "kanban";
@@ -109,21 +110,25 @@ export function RunView({ t, run, title }: { t: T; run: TeamRun; title: string }
 function Feed({ t, run, agentById }: { t: T; run: TeamRun; agentById: (id: string | null) => Agent | undefined }) {
   const bottom = useRef<HTMLDivElement>(null);
   const visible = run.messages.filter((m) => !(m.kind === "system" && !m.error));
-  const liveCount = Object.values(run.live).reduce((s, x) => s + x.length, 0);
+  const liveCount = Object.values(run.live).reduce((s, x) => s + x.length, 0) + Object.values(run.activity).reduce((s, x) => s + x.length, 0);
+  const ids = [...new Set([...Object.keys(run.activity), ...Object.keys(run.live)])];
   useEffect(() => { bottom.current?.scrollIntoView({ block: "end" }); }, [visible.length, liveCount]);
 
   return (
     <div className="scroll">
       <div className="messages" style={{ padding: "18px 16px" }}>
         {visible.map((m) => <FeedItem key={m.id} t={t} m={m} agent={agentById(m.agent_id)} />)}
-        {Object.entries(run.live).map(([id, txt]) => {
+        {ids.map((id) => {
+          const txt = run.live[id] ?? "";
+          const act = run.activity[id];
           const a = agentById(id);
           return (
             <div className="msg" key={"live" + id}>
               <Orb color={a?.color ?? "#8b7cff"} active />
               <div className="body">
                 <span className="who" style={{ color: a?.color }}>{a?.name}</span>
-                <div aria-live="polite"><Md text={txt} /><span className="caret" aria-hidden="true" /></div>
+                {act && <LiveActivity text={act} />}
+                {txt && <div aria-live="polite"><Md text={txt} /><span className="caret" aria-hidden="true" /></div>}
               </div>
             </div>
           );

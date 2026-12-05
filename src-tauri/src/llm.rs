@@ -32,6 +32,7 @@ impl Default for LlmState {
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum StreamEvent {
     Delta { text: String },
+    Reasoning { text: String },
     #[serde(rename_all = "camelCase")]
     Usage {
         prompt_tokens: u64,
@@ -237,6 +238,13 @@ async fn run_stream(
                 .filter(|t| !t.is_empty())
             {
                 let _ = on_event.send(StreamEvent::Delta { text: text.to_string() });
+            }
+            if let Some(r) = v.pointer("/choices/0/delta/reasoning_content")
+                .or_else(|| v.pointer("/choices/0/delta/reasoning"))
+                .and_then(|t| t.as_str())
+                .filter(|t| !t.is_empty())
+            {
+                let _ = on_event.send(StreamEvent::Reasoning { text: r.to_string() });
             }
             if let Some(tcs) = v.pointer("/choices/0/delta/tool_calls").and_then(|t| t.as_array()) {
                 for tc in tcs {

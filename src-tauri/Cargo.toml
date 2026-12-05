@@ -1,6 +1,6 @@
 [package]
 name = "vladoneteam"
-version = "0.3.1"
+version = "0.3.2"
 description = "VladoneTeam — команда ИИ-агентов для Windows 11"
 authors = ["Vlad"]
 edition = "2021"

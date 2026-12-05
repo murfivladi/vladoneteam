@@ -130,10 +130,14 @@ export function cancelLoop(baseId: string) {
   if (c) { c.cancelled = true; api.cancel(c.step); }
 }
 
+export type Activity = { kind: "reasoning"; text: string } | { kind: "tool"; name: string; arg: string } | { kind: "toolResult"; name: string; output: string };
+
 export interface LoopResult { text: string; promptTokens: number | null; completionTokens: number | null; cost: number | null }
 
 export async function agentLoop(o: {
   streamId: string; providerId: string; model: string; messages: unknown[]; onDelta: (t: string) => void; useTools?: boolean; maxSteps?: number;
+  /** Живой поток работы: размышления модели и вывод инструментов (не попадает в ответ) */
+  onActivity?: (a: Activity) => void;
 }): Promise<LoopResult> {
   const msgs = [...o.messages];
   const state = { step: "", cancelled: false };
@@ -149,6 +153,7 @@ export async function agentLoop(o: {
       let err: string | null = null;
       const onEv = (e: StreamEvent) => {
         if (e.type === "delta") { stepText += e.text; text += e.text; o.onDelta(e.text); }
+        else if (e.type === "reasoning") o.onActivity?.({ kind: "reasoning", text: e.text });
         else if (e.type === "usage") { total.any = true; total.p += e.promptTokens; total.c += e.completionTokens; total.cost += e.costRub ?? 0; }
         else if (e.type === "toolCalls") calls = e.calls as typeof calls;
         else if (e.type === "error") err = e.message;
@@ -170,7 +175,9 @@ export async function agentLoop(o: {
         const c = calls[i];
         const line = toolLine(c.function.name, c.function.arguments);
         text += line; o.onDelta(line);
+        o.onActivity?.({ kind: "tool", name: c.function.name, arg: c.function.arguments });
         const out = await execTool(c.function.name, c.function.arguments);
+        o.onActivity?.({ kind: "toolResult", name: c.function.name, output: out });
         if (state.cancelled) break;
         msgs.push({ role: "tool", tool_call_id: sent.tool_calls[i].id, content: out });
       }
@@ -216,4 +223,12 @@ export function userContent(text: string, atts: Attachment[]): string | unknown[
   const full = text + attachmentsText(atts);
   const imgs = imageParts(atts);
   return imgs.length ? [{ type: "text", text: full }, ...imgs] : full;
+}
+
+/** Накопитель живого потока для отображения */
+export function activityText(prev: string, a: Activity) {
+  if (a.kind === "reasoning") return prev + a.text;
+  if (a.kind === "tool") return prev + `\n\n⚙ ${a.name} ${a.arg.slice(0, 200)}\n`;
+  const out = a.output.length > 1200 ? a.output.slice(0, 1200) + "\n…" : a.output;
+  return prev + out + "\n";
 }

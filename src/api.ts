@@ -22,6 +22,7 @@ export interface Balance {
 
 export type StreamEvent =
   | { type: "delta"; text: string }
+  | { type: "reasoning"; text: string }
   | { type: "usage"; promptTokens: number; completionTokens: number; costRub: number | null }
   | { type: "toolCalls"; calls: unknown[] }
   | { type: "done" }
