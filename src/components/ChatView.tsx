@@ -25,7 +25,7 @@ interface Live {
 
 const SYSTEM_PROMPT =
   "Ты — агент приложения VladoneTeam на Windows. Отвечай по делу, на языке пользователя, используй Markdown. " +
-  "У тебя есть инструменты: web_search и web_fetch (интернет), run_command (PowerShell), read_file, write_file, list_files. " +
+  "У тебя есть инструменты: интернет (web_search, web_fetch), run_command (PowerShell) и полный набор для файлов: чтение, запись, правка, поиск, дерево, перемещение, копирование, удаление. " +
   "Используй их, когда это нужно: ищи актуальные данные в интернете, создавай и правь файлы, запускай команды. Относительные пути — от рабочей папки.";
 
 export function ChatView({ t, chatId, autoSend, autoAtts, providers, onChanged }: Props) {

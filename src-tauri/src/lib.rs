@@ -109,6 +109,8 @@ pub fn run() {
             tools::fs_read,
             tools::fs_write,
             tools::fs_list,
+            tools::fs_op,
+            tools::key_exists,
             tools::read_attachment,
             tools::default_workdir,
             write_text_file,

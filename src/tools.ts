@@ -52,18 +52,41 @@ export const TOOL_DEFS = [
   fn("run_command", "Выполнить команду PowerShell на компьютере пользователя в рабочей папке. Для скриптов, программ, git, установки пакетов.", { command: "команда PowerShell" }),
   fn("read_file", "Прочитать текстовый файл. Путь относительный (от рабочей папки) или абсолютный.", { path: "путь к файлу" }),
   fn("write_file", "Создать или перезаписать текстовый файл целиком.", { path: "путь к файлу", content: "полное содержимое" }),
-  fn("list_files", "Список файлов и папок.", { path: "папка; пусто — рабочая папка" }, []),
+  fn("list_files", "Список файлов и папок (один уровень).", { path: "папка; пусто — рабочая папка" }, []),
+  fn("read_lines", "Прочитать часть файла по номерам строк (с нумерацией). Для больших файлов.", { path: "путь", from: "первая строка, с 1", to: "последняя строка" }, ["path"]),
+  fn("edit_file", "Точечная правка: заменить фрагмент текста в файле на новый. Фрагмент old должен совпадать точно.", { path: "путь", old: "точный фрагмент, который заменить", new: "новый текст", all: "\"true\" — заменить все вхождения" }, ["path", "old", "new"]),
+  fn("append_file", "Дописать текст в конец файла (создаст файл, если его нет).", { path: "путь", content: "текст" }),
+  fn("make_dir", "Создать папку (с вложенными).", { path: "путь к папке" }),
+  fn("move_path", "Переместить или переименовать файл или папку.", { path: "откуда", to: "куда" }),
+  fn("copy_path", "Скопировать файл или папку.", { path: "откуда", to: "куда" }),
+  fn("delete_path", "Удалить файл или папку целиком. Необратимо.", { path: "путь" }),
+  fn("file_info", "Сведения о файле или папке: тип, размер, дата изменения.", { path: "путь" }),
+  fn("tree", "Дерево папки с вложенными папками.", { path: "папка; пусто — рабочая", depth: "глубина, по умолчанию 3" }, []),
+  fn("find_files", "Найти файлы по имени с шаблоном (* и ?), рекурсивно.", { pattern: "например *.docx или отчёт*", path: "где искать; пусто — рабочая папка" }, ["pattern"]),
+  fn("grep_files", "Найти текст внутри файлов рекурсивно; показывает файл, строку и фрагмент.", { query: "что искать", pattern: "фильтр имён, например *.md", path: "где искать" }, ["query"]),
+  fn("open_in_explorer", "Открыть файл или папку у пользователя (Проводник или программа по умолчанию).", { path: "путь" }),
 ];
 
-const DANGER = new Set(["run_command", "write_file"]);
+const DANGER = new Set(["run_command", "write_file", "edit_file", "append_file", "move_path", "delete_path"]);
+const FS_OPS: Record<string, string> = {
+  read_lines: "read_lines", edit_file: "edit", append_file: "append", make_dir: "mkdir", move_path: "move", copy_path: "copy",
+  delete_path: "delete", file_info: "info", tree: "tree", find_files: "find", grep_files: "grep", open_in_explorer: "open",
+};
 
 async function execTool(name: string, rawArgs: string): Promise<string> {
   let a: Record<string, string> = {};
   try { a = rawArgs ? JSON.parse(rawArgs) : {}; } catch { return "Ошибка: аргументы не являются JSON"; }
   const wd = toolCtx.workdir;
   if (toolCtx.mode === "ask" && DANGER.has(name)) {
-    const detail = name === "run_command" ? a.command : `${a.path}\n\n${(a.content ?? "").slice(0, 1500)}`;
-    const ok = await askUser(name === "run_command" ? "Выполнить команду?" : "Записать файл?", detail ?? "");
+    const titles: Record<string, string> = {
+      run_command: "Выполнить команду?", write_file: "Записать файл?", edit_file: "Изменить файл?", append_file: "Дописать в файл?",
+      move_path: "Переместить?", delete_path: "Удалить безвозвратно?",
+    };
+    const detail = name === "run_command" ? a.command
+      : name === "edit_file" ? `${a.path}\n\n− ${(a.old ?? "").slice(0, 700)}\n+ ${(a.new ?? "").slice(0, 700)}`
+      : name === "move_path" ? `${a.path}\n→ ${a.to}`
+      : `${a.path}\n\n${(a.content ?? "").slice(0, 1500)}`;
+    const ok = await askUser(titles[name] ?? name, detail ?? "");
     if (!ok) return "Пользователь запретил это действие. Предложи другой путь или спроси его.";
   }
   try {
@@ -74,7 +97,14 @@ async function execTool(name: string, rawArgs: string): Promise<string> {
       case "read_file": return await invoke<string>("fs_read", { path: a.path ?? "", workdir: wd });
       case "write_file": return await invoke<string>("fs_write", { path: a.path ?? "", content: a.content ?? "", workdir: wd });
       case "list_files": return await invoke<string>("fs_list", { path: a.path ?? "", workdir: wd });
-      default: return `Неизвестный инструмент ${name}`;
+      default:
+        if (FS_OPS[name]) {
+          const args: Record<string, unknown> = { ...a };
+          if (name === "edit_file") args.all = a.all === "true" || (a.all as unknown) === true;
+          if (!args.path) args.path = "";
+          return await invoke<string>("fs_op", { op: FS_OPS[name], args, workdir: wd });
+        }
+        return `Неизвестный инструмент ${name}`;
     }
   } catch (e) {
     return `Ошибка: ${String(e)}`;
@@ -84,8 +114,12 @@ async function execTool(name: string, rawArgs: string): Promise<string> {
 function toolLine(name: string, rawArgs: string) {
   let a: Record<string, string> = {};
   try { a = JSON.parse(rawArgs || "{}"); } catch { /* */ }
-  const arg = a.query ?? a.url ?? a.command ?? a.path ?? "";
-  const label: Record<string, string> = { web_search: "Поиск", web_fetch: "Читаю", run_command: "Команда", read_file: "Читаю файл", write_file: "Записываю файл", list_files: "Смотрю папку" };
+  const arg = a.query ?? a.url ?? a.command ?? a.pattern ?? a.path ?? "";
+  const label: Record<string, string> = {
+    web_search: "Поиск", web_fetch: "Читаю", run_command: "Команда", read_file: "Читаю файл", write_file: "Записываю файл", list_files: "Смотрю папку",
+    read_lines: "Читаю строки", edit_file: "Правлю файл", append_file: "Дописываю", make_dir: "Создаю папку", move_path: "Перемещаю",
+    copy_path: "Копирую", delete_path: "Удаляю", file_info: "Сведения", tree: "Дерево папки", find_files: "Ищу файлы", grep_files: "Ищу в файлах", open_in_explorer: "Открываю",
+  };
   return `\n\n> ⚙ **${label[name] ?? name}:** \`${String(arg).replace(/`/g, "'").slice(0, 160)}\`\n\n`;
 }
 

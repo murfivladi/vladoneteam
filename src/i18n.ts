@@ -179,6 +179,12 @@ const dict = {
     en: "Agents can search the web, read pages, run PowerShell commands and work with files.",
     it: "Gli agenti cercano sul web, leggono pagine, eseguono comandi PowerShell e lavorano con i file.",
   },
+  searchKeys: { ru: "Поиск в интернете", en: "Web search", it: "Ricerca web" },
+  searchHint: {
+    ru: "Если есть ключ Tavily, поиск идёт через него (с кратким ответом), иначе через Firecrawl, иначе через DuckDuckGo. Страницы читаются через Firecrawl (Markdown) или Tavily Extract.",
+    en: "With a Tavily key search uses Tavily (with a short answer), otherwise Firecrawl, otherwise DuckDuckGo. Pages are read via Firecrawl (Markdown) or Tavily Extract.",
+    it: "Con una chiave Tavily la ricerca usa Tavily (con risposta breve), altrimenti Firecrawl, altrimenti DuckDuckGo. Le pagine si leggono con Firecrawl (Markdown) o Tavily Extract.",
+  },
   updates: { ru: "Обновления", en: "Updates", it: "Aggiornamenti" },
   version: { ru: "Версия", en: "Version", it: "Versione" },
   checkUpdates: { ru: "Проверить обновления", en: "Check for updates", it: "Cerca aggiornamenti" },

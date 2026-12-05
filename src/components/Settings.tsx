@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { appVersion, type UpdateState } from "../updater";
 import { api, errText, type Provider } from "../api";
 import type { Lang, T } from "../i18n";
@@ -130,6 +131,8 @@ export function Settings({ t, prefs, providers, onPrefs, onProvidersChanged, upd
           </div>
         </div>
 
+        <SearchKeys t={t} />
+
         <div className="card">
           <h2>{t("models")}</h2>
           <span className="label">{t("singleAgent")}</span>
@@ -175,6 +178,37 @@ export function Settings({ t, prefs, providers, onPrefs, onProvidersChanged, upd
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function SearchKeys({ t }: { t: T }) {
+  const [has, setHas] = useState<Record<string, boolean>>({});
+  const [val, setVal] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState("");
+  const ids = [["tavily", "Tavily", "https://app.tavily.com"], ["firecrawl", "Firecrawl", "https://www.firecrawl.dev/app/api-keys"]] as const;
+  const refresh = async () => {
+    const r: Record<string, boolean> = {};
+    for (const [id] of ids) r[id] = await invoke<boolean>("key_exists", { id });
+    setHas(r);
+  };
+  useEffect(() => { refresh(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="card">
+      <h2>{t("searchKeys")}</h2>
+      <span className="small">{t("searchHint")}</span>
+      {ids.map(([id, name, url]) => (
+        <div key={id} className="provider">
+          <div style={{ width: 110 }}><strong>{name}</strong><div className={"small " + (has[id] ? "ok" : "")}>{has[id] ? t("hasKey") : t("noKey")}</div></div>
+          <label className="visually-hidden" htmlFor={"sk" + id}>{name} {t("apiKey")}</label>
+          <input id={"sk" + id} type="password" className="input" placeholder={url} value={val[id] ?? ""} onChange={(e) => setVal({ ...val, [id]: e.target.value })} />
+          <button className="btn" disabled={!val[id]?.trim()} onClick={async () => {
+            try { await api.setKey(id, val[id]); setVal({ ...val, [id]: "" }); setMsg(t("saved")); await refresh(); } catch (e) { setMsg(errText(e)); }
+          }}>{t("save")}</button>
+          {has[id] && <button className="iconbtn" aria-label={`${t("delete")}: ${name}`} onClick={async () => { await api.deleteKey(id); await refresh(); }}><IconTrash /></button>}
+        </div>
+      ))}
+      {msg && <span className="small">{msg}</span>}
     </div>
   );
 }
