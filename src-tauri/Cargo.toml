@@ -1,6 +1,6 @@
 [package]
 name = "vladoneteam"
-version = "0.3.2"
+version = "1.0.0"
 description = "VladoneTeam — команда ИИ-агентов для Windows 11"
 authors = ["Vlad"]
 edition = "2021"
@@ -26,6 +26,8 @@ futures-util = "0.3"
 tokio = { version = "1", features = ["sync", "process", "time"] }
 base64 = "0.22"
 urlencoding = "2"
+pdf-extract = "0.9"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native"] }
 
 [profile.release]

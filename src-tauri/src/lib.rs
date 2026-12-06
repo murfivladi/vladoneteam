@@ -65,6 +65,36 @@ fn migrations() -> Vec<Migration> {
             CREATE INDEX IF NOT EXISTS idx_subtasks_chat ON subtasks(chat_id, idx);
         "#,
         kind: MigrationKind::Up,
+    },
+    Migration {
+        version: 3,
+        description: "memory, knowledge base, team board",
+        sql: r#"
+            CREATE TABLE IF NOT EXISTS memories (
+                id TEXT PRIMARY KEY,
+                text TEXT NOT NULL,
+                source TEXT,
+                created_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS kb_docs (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                path TEXT,
+                chars INTEGER NOT NULL,
+                chunks INTEGER NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE VIRTUAL TABLE IF NOT EXISTS kb_chunks USING fts5(doc_id UNINDEXED, name UNINDEXED, content, tokenize = 'unicode61 remove_diacritics 2');
+            CREATE TABLE IF NOT EXISTS board (
+                id TEXT PRIMARY KEY,
+                chat_id TEXT NOT NULL,
+                author TEXT,
+                text TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_board_chat ON board(chat_id, created_at);
+        "#,
+        kind: MigrationKind::Up,
     }]
 }
 
@@ -113,6 +143,7 @@ pub fn run() {
             tools::key_exists,
             tools::read_attachment,
             tools::default_workdir,
+            tools::extract_text,
             write_text_file,
         ])
         .run(tauri::generate_context!())

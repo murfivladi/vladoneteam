@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, uid, type StreamEvent } from "./api";
+import { board, kb, memory } from "./memory";
 
 export type ToolsMode = "ask" | "auto";
 
@@ -67,13 +68,24 @@ export const TOOL_DEFS = [
   fn("open_in_explorer", "Открыть файл или папку у пользователя (Проводник или программа по умолчанию).", { path: "путь" }),
 ];
 
+const MEMORY_DEFS = [
+  fn("remember", "Запомнить надолго важный факт о владельце, его предпочтениях или проектах (одно короткое утверждение). Используй, когда владелец сообщает что-то, что пригодится в будущих задачах.", { fact: "факт одним предложением" }),
+  fn("kb_search", "Поиск по базе знаний владельца (загруженные им документы). Возвращает подходящие фрагменты с названием документа.", { query: "ключевые слова" }),
+];
+const BOARD_DEFS = [
+  fn("board_write", "Записать заметку на общую доску команды: важные находки, решения, договорённости, которые должны видеть другие агенты.", { text: "заметка" }),
+  fn("board_read", "Прочитать общую доску команды.", {}, []),
+];
+
+export interface ToolRunCtx { runId?: string; agentName?: string }
+
 const DANGER = new Set(["run_command", "write_file", "edit_file", "append_file", "move_path", "delete_path"]);
 const FS_OPS: Record<string, string> = {
   read_lines: "read_lines", edit_file: "edit", append_file: "append", make_dir: "mkdir", move_path: "move", copy_path: "copy",
   delete_path: "delete", file_info: "info", tree: "tree", find_files: "find", grep_files: "grep", open_in_explorer: "open",
 };
 
-async function execTool(name: string, rawArgs: string): Promise<string> {
+async function execTool(name: string, rawArgs: string, ctx: ToolRunCtx = {}): Promise<string> {
   let a: Record<string, string> = {};
   try { a = rawArgs ? JSON.parse(rawArgs) : {}; } catch { return "Ошибка: аргументы не являются JSON"; }
   const wd = toolCtx.workdir;
@@ -91,6 +103,20 @@ async function execTool(name: string, rawArgs: string): Promise<string> {
   }
   try {
     switch (name) {
+      case "remember": return await memory.add(a.fact ?? "", ctx.agentName ?? "агент");
+      case "kb_search": {
+        const hits = await kb.search(a.query ?? "");
+        return hits.length ? hits.map((h) => `### ${h.name}\n${h.content}`).join("\n\n") : "В базе знаний ничего не найдено";
+      }
+      case "board_write":
+        if (!ctx.runId) return "Доска есть только у команды";
+        await board.write(ctx.runId, ctx.agentName ?? "агент", a.text ?? "");
+        return "Записано на доску";
+      case "board_read": {
+        if (!ctx.runId) return "Доска есть только у команды";
+        const notes = await board.read(ctx.runId);
+        return notes.length ? notes.map((n) => `- ${n.author}: ${n.text}`).join("\n") : "Доска пуста";
+      }
       case "web_search": return await invoke<string>("web_search", { query: a.query ?? "" });
       case "web_fetch": return await invoke<string>("web_fetch", { url: a.url ?? "" });
       case "run_command": return await invoke<string>("run_command", { command: a.command ?? "", workdir: wd });
@@ -114,10 +140,11 @@ async function execTool(name: string, rawArgs: string): Promise<string> {
 function toolLine(name: string, rawArgs: string) {
   let a: Record<string, string> = {};
   try { a = JSON.parse(rawArgs || "{}"); } catch { /* */ }
-  const arg = a.query ?? a.url ?? a.command ?? a.pattern ?? a.path ?? "";
+  const arg = a.query ?? a.url ?? a.command ?? a.pattern ?? a.path ?? a.fact ?? a.text ?? "";
   const label: Record<string, string> = {
     web_search: "Поиск", web_fetch: "Читаю", run_command: "Команда", read_file: "Читаю файл", write_file: "Записываю файл", list_files: "Смотрю папку",
     read_lines: "Читаю строки", edit_file: "Правлю файл", append_file: "Дописываю", make_dir: "Создаю папку", move_path: "Перемещаю",
+    remember: "Запоминаю", kb_search: "Ищу в базе знаний", board_write: "Пишу на доску", board_read: "Читаю доску",
     copy_path: "Копирую", delete_path: "Удаляю", file_info: "Сведения", tree: "Дерево папки", find_files: "Ищу файлы", grep_files: "Ищу в файлах", open_in_explorer: "Открываю",
   };
   return `\n\n> ⚙ **${label[name] ?? name}:** \`${String(arg).replace(/`/g, "'").slice(0, 160)}\`\n\n`;
@@ -138,13 +165,14 @@ export async function agentLoop(o: {
   streamId: string; providerId: string; model: string; messages: unknown[]; onDelta: (t: string) => void; useTools?: boolean; maxSteps?: number;
   /** Живой поток работы: размышления модели и вывод инструментов (не попадает в ответ) */
   onActivity?: (a: Activity) => void;
+  ctx?: ToolRunCtx;
 }): Promise<LoopResult> {
   const msgs = [...o.messages];
   const state = { step: "", cancelled: false };
   current.set(o.streamId, state);
   let text = "";
   const total = { p: 0, c: 0, cost: 0, any: false };
-  let tools: unknown[] | null = o.useTools === false ? null : TOOL_DEFS;
+  let tools: unknown[] | null = o.useTools === false ? null : [...TOOL_DEFS, ...MEMORY_DEFS, ...(o.ctx?.runId ? BOARD_DEFS : [])];
   try {
     for (let step = 0; step < (o.maxSteps ?? 12); step++) {
       state.step = `${o.streamId}:${step}`;
@@ -176,7 +204,7 @@ export async function agentLoop(o: {
         const line = toolLine(c.function.name, c.function.arguments);
         text += line; o.onDelta(line);
         o.onActivity?.({ kind: "tool", name: c.function.name, arg: c.function.arguments });
-        const out = await execTool(c.function.name, c.function.arguments);
+        const out = await execTool(c.function.name, c.function.arguments, o.ctx);
         o.onActivity?.({ kind: "toolResult", name: c.function.name, output: out });
         if (state.cancelled) break;
         msgs.push({ role: "tool", tool_call_id: sent.tool_calls[i].id, content: out });

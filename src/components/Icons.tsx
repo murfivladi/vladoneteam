@@ -23,6 +23,11 @@ export const IconTeam = () => (
     <path d="M12 7.4v4M12 11.4l-5 4.4M12 11.4l5 4.4" />
   </svg>
 );
+export const IconBrain = () => (
+  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" {...base}>
+    <path d="M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a2 2 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1" />
+  </svg>
+);
 export const IconMin =() => (<svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor" /></svg>);
 export const IconMax = () => (<svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor" /></svg>);
 export const IconClose = () => (<svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor" /></svg>);

@@ -10,6 +10,8 @@ import { Settings } from "./components/Settings";
 import { Onboarding, guessCheapModel } from "./components/Onboarding";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { TeamsView } from "./components/TeamsView";
+import { MemoryView } from "./components/MemoryView";
+import { memory } from "./memory";
 import { RunView } from "./components/RunView";
 import { loadModels } from "./components/ModelPicker";
 import { invoke } from "@tauri-apps/api/core";
@@ -44,6 +46,7 @@ export type View =
   | { kind: "chat"; id: string; autoSend?: string; autoAtts?: Attachment[] }
   | { kind: "run"; id: string }
   | { kind: "teams" }
+  | { kind: "memory" }
   | { kind: "settings" };
 
 const DEFAULT_PREFS: Prefs = {
@@ -131,7 +134,7 @@ export default function App() {
       };
       setPrefs(loadedPrefs);
       const prov = await refreshProviders();
-      await Promise.all([refreshData(), refreshTeams()]);
+      await Promise.all([refreshData(), refreshTeams(), memory.list()]);
       setLoaded(true);
       // Переход с 0.1: подобрать экономную модель для исполнителей
       if (loadedPrefs.onboarded && !loadedPrefs.cheapModel && prov.find((p) => p.id === "polza")?.hasKey) {
@@ -212,6 +215,7 @@ export default function App() {
             {view.kind === "teams" && (
               <TeamsView t={t} prefs={{ ...prefs, strongModel: models.strongModel, cheapModel: models.cheapModel }} providers={providers} onTeamsChanged={refreshTeams} />
             )}
+            {view.kind === "memory" && <MemoryView t={t} />}
             {view.kind === "settings" && (
               <Settings
                 t={t} prefs={prefs} providers={providers} onPrefs={updatePrefs} onProvidersChanged={refreshProviders}

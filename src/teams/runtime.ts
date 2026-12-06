@@ -1,5 +1,6 @@
 /** Связка движка с приложением: реальные вызовы LLM, база данных, реестр активных задач. */
 import { uid } from "../api";
+import { memory } from "../memory";
 import { agentLoop, cancelLoop, type Attachment } from "../tools";
 import { TeamRun, type EngineDeps, type ModelDefaults, type RunStatus } from "./engine";
 import { runStore } from "./store";
@@ -16,7 +17,7 @@ export function onRunsChanged(fn: () => void) {
 
 function depsFor(chatId: string): EngineDeps {
   return {
-    llm: (c) => agentLoop({ streamId: c.streamId, providerId: c.providerId, model: c.model, messages: c.messages, onDelta: c.onDelta, useTools: c.tools !== false,
+    llm: (c) => agentLoop({ streamId: c.streamId, providerId: c.providerId, model: c.model, messages: c.messages, onDelta: c.onDelta, useTools: c.tools !== false, ctx: { runId: chatId || undefined, agentName: c.agentName },
       onActivity: (a) => c.onActivity?.(a.kind === "reasoning" ? { kind: a.kind, text: a.text } : a.kind === "tool" ? { kind: a.kind, name: a.name, arg: a.arg } : { kind: a.kind, name: a.name, output: a.output }) }),
     cancel: (id) => { cancelLoop(id); },
     saveMsg: (m) => runStore.addMessage(m),
@@ -24,6 +25,7 @@ function depsFor(chatId: string): EngineDeps {
     setStatus: async (s) => { await runStore.setStatus(chatId, s); notify(); },
     uid,
     now: () => Date.now(),
+    extraSystem: () => memory.prompt(),
   };
 }
 

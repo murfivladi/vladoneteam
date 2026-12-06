@@ -374,6 +374,33 @@ pub fn fs_op(op: String, args: serde_json::Value, workdir: String) -> Result<Str
 #[tauri::command]
 pub fn key_exists(id: String) -> bool { key(&id).is_some() }
 
+/// Текст документа для базы знаний: txt/md/csv/json/html/docx/pdf и прочие текстовые
+#[tauri::command]
+pub fn extract_text(path: String) -> Result<String, String> {
+    let p = Path::new(&path);
+    let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    match ext.as_str() {
+        "pdf" => pdf_extract::extract_text(p).map_err(|e| format!("PDF: {e}")),
+        "docx" => {
+            let f = std::fs::File::open(p).map_err(|e| e.to_string())?;
+            let mut z = zip::ZipArchive::new(f).map_err(|e| e.to_string())?;
+            let mut xml = String::new();
+            {
+                use std::io::Read;
+                let mut doc = z.by_name("word/document.xml").map_err(|e| e.to_string())?;
+                doc.read_to_string(&mut xml).map_err(|e| e.to_string())?;
+            }
+            let xml = xml.replace("</w:p>", "\n").replace("<w:tab/>", "\t");
+            Ok(html_to_text(&xml))
+        }
+        "html" | "htm" => Ok(html_to_text(&std::fs::read_to_string(p).map_err(|e| e.to_string())?)),
+        _ => {
+            let b = std::fs::read(p).map_err(|e| e.to_string())?;
+            String::from_utf8(b).map_err(|_| "Файл не текстовый: поддерживаются txt, md, csv, json, html, docx, pdf".into())
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -17,6 +17,7 @@ export interface LlmCall {
   onActivity?: (a: { kind: string; text?: string; name?: string; arg?: string; output?: string }) => void;
   /** false — без инструментов (служебные JSON-вызовы) */
   tools?: boolean;
+  agentName?: string;
 }
 
 export interface EngineDeps {
@@ -27,6 +28,8 @@ export interface EngineDeps {
   setStatus(status: RunStatus): Promise<void>;
   uid(): string;
   now(): number;
+  /** Доп. контекст в системный промпт (долгосрочная память) */
+  extraSystem?(): string;
 }
 
 export interface ModelDefaults { providerId: string; strongModel: string; cheapModel: string }
@@ -236,6 +239,8 @@ export class TeamRun {
       `Ты — «${a.name}» (${a.role}) в команде «${this.team.name}». Состав команды:\n${team}`,
       "Отвечай на языке задачи владельца. Используй Markdown. Не выдумывай факты.",
       "У тебя есть инструменты: интернет (web_search, web_fetch), run_command (PowerShell на компьютере владельца) и полный набор для файлов (чтение, запись, правка, поиск по имени и тексту, дерево, перемещение, копирование, удаление). Используй их, когда это нужно для задачи: проверяй факты в интернете, сохраняй результаты в файлы, если просят.",
+      this.deps.extraSystem?.(),
+      "Общая доска команды: board_write — записать важное для других, board_read — прочитать. База знаний владельца: kb_search. Новые важные факты о владельце сохраняй через remember.",
       this.clarifications && `Уточнения владельца:\n${this.clarifications}`,
       myNotes && `Указания владельца, данные по ходу работы (они важнее исходного плана):\n${myNotes}`,
     ].filter(Boolean).join("\n\n");
@@ -257,6 +262,7 @@ export class TeamRun {
       res = await this.deps.llm({
         streamId, providerId, model,
         tools: !opts.noTools,
+        agentName: a.name,
         messages: [
           { role: "system", content: this.systemFor(a) },
           { role: "user", content: this.withAttachments(user) },

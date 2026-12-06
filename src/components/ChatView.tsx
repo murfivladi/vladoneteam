@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm";
 import { errText, rub, uid, type ChatMessage, type Provider } from "../api";
 import { activityText, agentLoop, cancelLoop, userContent, type Attachment } from "../tools";
 import { LiveActivity } from "./LiveActivity";
+import { memory } from "../memory";
 import { Attachments, AttachButton } from "./Attachments";
 import { store, type Chat, type Msg } from "../db";
 import type { T } from "../i18n";
@@ -28,7 +29,8 @@ interface Live {
 const SYSTEM_PROMPT =
   "Ты — агент приложения VladoneTeam на Windows. Отвечай по делу, на языке пользователя, используй Markdown. " +
   "У тебя есть инструменты: интернет (web_search, web_fetch), run_command (PowerShell) и полный набор для файлов: чтение, запись, правка, поиск, дерево, перемещение, копирование, удаление. " +
-  "Используй их, когда это нужно: ищи актуальные данные в интернете, создавай и правь файлы, запускай команды. Относительные пути — от рабочей папки.";
+  "Используй их, когда это нужно: ищи актуальные данные в интернете, создавай и правь файлы, запускай команды. Относительные пути — от рабочей папки. " +
+  "Есть база знаний владельца (kb_search) — ищи в ней, когда вопрос может касаться его документов. Новые важные факты о владельце сохраняй через remember.";
 
 export function ChatView({ t, chatId, autoSend, autoAtts, providers, onChanged }: Props) {
   const [atts, setAtts] = useState<Attachment[]>([]);
@@ -74,7 +76,7 @@ export function ChatView({ t, chatId, autoSend, autoAtts, providers, onChanged }
     setText("");
 
     const history: ChatMessage[] = [
-      { role: "system", content: SYSTEM_PROMPT },
+      { role: "system", content: [SYSTEM_PROMPT, memory.prompt()].filter(Boolean).join("\n\n") },
       ...list.filter((m) => !m.error && (m.content || m.meta)).map((m) => ({
         role: m.role,
         content: m.role === "user" && m.meta ? userContent(m.content, JSON.parse(m.meta) as Attachment[]) : m.content,

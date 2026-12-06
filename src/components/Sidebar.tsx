@@ -3,7 +3,7 @@ import { rub } from "../api";
 import type { Chat } from "../db";
 import type { T } from "../i18n";
 import { isTeamChat, type View } from "../App";
-import { IconChat, IconGear, IconPlus, IconTeam, IconTrash } from "./Icons";
+import { IconChat, IconGear, IconPlus, IconTeam, IconTrash, IconBrain } from "./Icons";
 
 interface Props {
   t: T;
@@ -27,6 +27,9 @@ export function Sidebar({ t, view, chats, balance, spentToday, onNav, onOpen, on
       </button>
       <button className={"navbtn" + (view.kind === "teams" ? " active" : "")} onClick={() => onNav({ kind: "teams" })}>
         <IconTeam /> {t("teams")}
+      </button>
+      <button className={"navbtn" + (view.kind === "memory" ? " active" : "")} onClick={() => onNav({ kind: "memory" })}>
+        <IconBrain /> {t("memory")}
       </button>
       <div className="section-label">{t("chats")}</div>
       <div className="chatlist">
